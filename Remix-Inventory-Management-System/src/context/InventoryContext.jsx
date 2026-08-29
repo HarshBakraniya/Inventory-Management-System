@@ -1,0 +1,2041 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { formatCurrency } from '../utils/formatCurrency';
+
+const initialCompanyProfile = {
+  businessName: 'Inflix Logistics Pvt Ltd',
+  country: 'India',
+  taxRegime: 'GST_INDIA',
+  currencyCode: 'INR',
+  currencySymbol: '₹',
+  gstin: '24AAAAA0000A1Z5',
+  taxRegistrationNumber: '24AAAAA0000A1Z5',
+  defaultVatRate: 20,
+  defaultSalesTaxRate: 8,
+  state: 'Gujarat',
+  address: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+  email: 'billing@inflix.com',
+  phone: '+91 98765 43210',
+  bankName: 'HDFC Bank',
+  bankAccountNumber: '50200012345678',
+  bankIfsc: 'HDFC0001234',
+  defaultTermsOfDelivery: 'Door Delivery',
+  defaultPaymentTerms: 'Net 30 Days',
+  transportationNote: 'Transportation will be extra, as actual.',
+  declarationText: 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+  thankYouNote: 'Thank you for doing business with us!',
+  authorizedSignatoryLabel: 'Authorised Signatory',
+};
+
+const initialWarehouses = [
+  { id: 'wh-1', name: 'Main Distribution Center', location: 'Ahmedabad, Gujarat', capacity: 50000, isActive: true },
+  { id: 'wh-2', name: 'West Coast Hub', location: 'Mumbai, Maharashtra', capacity: 35000, isActive: true },
+  { id: 'wh-3', name: 'Southern Logistics Hub', location: 'Bengaluru, Karnataka', capacity: 25000, isActive: true },
+];
+
+const initialSuppliers = [
+  { id: 'sup-1', name: 'Global Tech Supplies', contactPerson: 'John Miller', email: 'john@globaltech.com', phone: '555-0192', rating: 98, isActive: true, gstin: '24AABCG1234F1Z9', state: 'Gujarat', country: 'India', address: 'Plot 45, GIDC Naroda, Ahmedabad, Gujarat - 382330' },
+  { id: 'sup-2', name: 'Nordic Furniture Ltd', contactPerson: 'Elena Rostova', email: 'elena@nordic.com', phone: '555-0184', rating: 92, isActive: true, gstin: '27AABCN5678E1Z4', state: 'Maharashtra', country: 'India', address: '78 MIDC Industrial Area, Pune, Maharashtra - 411018' },
+  { id: 'sup-3', name: 'Apex Electronics', contactPerson: 'David Vance', email: 'david@apexelectronics.com', phone: '555-0147', rating: 95, isActive: true, gstin: '29AABCA9012D1Z1', state: 'Karnataka', country: 'India', address: '12 Electronic City, Phase 1, Bengaluru, Karnataka - 560100' },
+];
+
+const initialCustomers = [
+  { id: 'cust-1', name: 'Acme Corp', contactPerson: 'Wile E. Coyote', email: 'orders@acme.com', phone: '555-9000', totalOrders: 12, outstandingBalance: 2495.00, isActive: true, gstin: '24AAACC1234A1Z1', state: 'Gujarat', country: 'India', address: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat - 380009' },
+  { id: 'cust-2', name: 'Stark Enterprises', contactPerson: 'Pepper Potts', email: 'procurement@stark.com', phone: '555-3000', totalOrders: 8, outstandingBalance: 12500.00, isActive: true, gstin: '27AAACS5678B1Z2', state: 'Maharashtra', country: 'India', address: 'Stark Tower, Bandra Kurla Complex, Mumbai, Maharashtra - 400051' },
+  { id: 'cust-3', name: 'Wayne Enterprises', contactPerson: 'Lucius Fox', email: 'tech@wayne.com', phone: '555-4000', totalOrders: 15, outstandingBalance: 0.00, isActive: true, gstin: '29AAACW9012C1Z3', state: 'Karnataka', country: 'India', address: 'Wayne Plaza, MG Road, Bengaluru, Karnataka - 560001' },
+];
+
+const initialProducts = [
+  { id: 'prod-1', sku: 'SKU-1001', name: 'Ergonomic Office Chair', category: 'Furniture', currentStock: 120, minStock: 20, unitPrice: 199.99, warehouseId: 'wh-1', unit: 'pcs', supplierId: 'sup-2', isActive: true, hsnCode: '9403', gstRate: 18 },
+  { id: 'prod-2', sku: 'SKU-1002', name: 'Wireless Mechanical Keyboard', category: 'Electronics', currentStock: 85, minStock: 15, unitPrice: 89.50, warehouseId: 'wh-1', unit: 'pcs', supplierId: 'sup-1', isActive: true, hsnCode: '8471', gstRate: 18 },
+  { id: 'prod-3', sku: 'SKU-1003', name: 'UltraWide Monitor 34"', category: 'Electronics', currentStock: 14, minStock: 10, unitPrice: 499.00, warehouseId: 'wh-2', unit: 'pcs', supplierId: 'sup-3', isActive: true, hsnCode: '8528', gstRate: 18 },
+  { id: 'prod-4', sku: 'SKU-1004', name: 'Standing Desk Converter', category: 'Furniture', currentStock: 45, minStock: 10, unitPrice: 249.99, warehouseId: 'wh-2', unit: 'pcs', supplierId: 'sup-2', isActive: true, hsnCode: '9403', gstRate: 18 },
+  { id: 'prod-5', sku: 'SKU-1005', name: 'USB-C Docking Station', category: 'Electronics', currentStock: 8, minStock: 15, unitPrice: 129.00, warehouseId: 'wh-3', unit: 'pcs', supplierId: 'sup-1', isActive: true, hsnCode: '8473', gstRate: 18 },
+  { id: 'prod-6', sku: 'SKU-1006', name: 'Organic Cotton Work Polo', category: 'Apparel', currentStock: 150, minStock: 30, unitPrice: 24.50, warehouseId: 'wh-1', unit: 'pcs', supplierId: 'sup-1', isActive: true, hsnCode: '6105', gstRate: 5 },
+  { id: 'prod-7', sku: 'SKU-1007', name: 'Artisan Dark Roast Coffee (1kg)', category: 'Food & Beverage', currentStock: 60, minStock: 15, unitPrice: 18.00, warehouseId: 'wh-1', unit: 'kg', supplierId: 'sup-2', isActive: true, hsnCode: '0901', gstRate: 5 },
+  { id: 'prod-8', sku: 'SKU-1008', name: 'Thermal POS Receipt Rolls (Pack of 50)', category: 'Stationery', currentStock: 200, minStock: 40, unitPrice: 32.00, warehouseId: 'wh-3', unit: 'pack', supplierId: 'sup-3', isActive: true, hsnCode: '4811', gstRate: 12 },
+  { id: 'prod-9', sku: 'SKU-1009', name: 'Enterprise Graphic Workstation', category: 'Hardware', currentStock: 6, minStock: 2, unitPrice: 2499.00, warehouseId: 'wh-2', unit: 'pcs', supplierId: 'sup-3', isActive: true, hsnCode: '8471', gstRate: 28 },
+];
+
+const initialUsers = [
+  { id: 'usr-1', name: 'Alex Morgan', email: 'alex.morgan@company.com', role: 'Admin', department: 'Operations', status: 'Active', lastActive: 'Just now' },
+  { id: 'usr-2', name: 'Sarah Chen', email: 'sarah.chen@company.com', role: 'Manager', department: 'Inventory', status: 'Active', lastActive: '10 mins ago' },
+  { id: 'usr-3', name: 'Michael Scott', email: 'michael.scott@company.com', role: 'Staff', department: 'Logistics', status: 'Active', lastActive: '2 hours ago' },
+  { id: 'usr-4', name: 'Emily Watson', email: 'emily.watson@company.com', role: 'Viewer', department: 'Finance', status: 'Active', lastActive: 'Yesterday' },
+];
+
+const initialTransactions = [
+  { id: 'tx-101', productId: 'prod-1', type: 'Stock In', quantity: 50, destinationWarehouseId: 'wh-1', date: '2026-08-01T10:30:00Z', notes: 'Initial stock load', performedBy: 'Alex Morgan', referenceNumber: 'ADJ-1001' },
+  { id: 'tx-102', productId: 'prod-3', type: 'Sale', quantity: 5, sourceWarehouseId: 'wh-2', date: '2026-08-03T14:15:00Z', notes: 'Sales Order SO-1001', performedBy: 'Sarah Chen', referenceNumber: 'SO-1001' },
+];
+
+const initialActivityLogs = [
+  { id: 'log-1', action: 'System Init', details: 'System initialized with demo dataset', userId: 'usr-1', userName: 'Alex Morgan', timestamp: '2026-08-01T08:00:00Z' },
+  { id: 'log-2', action: 'Stock In', details: 'Added 50 units to Ergonomic Office Chair', userId: 'usr-1', userName: 'Alex Morgan', timestamp: '2026-08-01T10:30:00Z' },
+];
+
+const initialSalesOrders = [
+  {
+    id: 'so-1',
+    orderNumber: 'SO-1001',
+    soNumber: 'SO-1001',
+    customerName: 'Acme Corp',
+    customerId: 'cust-1',
+    items: [{ productId: 'prod-3', quantity: 5, unitPrice: 499.00, price: 499.00 }],
+    status: 'Completed',
+    priority: 'Normal',
+    totalAmount: 2495.00,
+    shippingAddress: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat',
+    expectedDeliveryDate: '2026-08-10',
+    paymentTerms: 'Net 30 Days',
+    paymentMethod: 'Bank Transfer',
+    createdAt: '2026-08-03',
+    orderDate: '2026-08-03'
+  }
+];
+
+const initialPurchaseOrders = [
+  {
+    id: 'po-1',
+    orderNumber: 'PO-2001',
+    poNumber: 'PO-2001',
+    supplierName: 'Global Tech Supplies',
+    supplierId: 'sup-1',
+    items: [{ productId: 'prod-5', quantity: 20, unitPrice: 95.00, price: 95.00 }],
+    status: 'Ordered',
+    priority: 'Normal',
+    totalAmount: 1900.00,
+    shippingAddress: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+    createdAt: '2026-08-05',
+    orderDate: '2026-08-05',
+    expectedDate: '2026-08-12',
+    paymentTerms: 'Net 30 Days',
+    paymentMethod: 'Bank Transfer'
+  }
+];
+
+const initialInvoices = [
+  {
+    id: 'inv-1',
+    invoiceNumber: 'INV/2526/0001',
+    type: 'Sales',
+    relatedOrderId: 'so-1',
+    taxRegime: 'GST_INDIA',
+    currencySymbol: '₹',
+    currencyCode: 'INR',
+    ourDetails: {
+      name: 'Inflix Logistics Pvt Ltd',
+      gstin: '24AAAAA0000A1Z5',
+      state: 'Gujarat',
+      billingAddress: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      address: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      email: 'billing@inflix.com',
+      phone: '+91 98765 43210',
+    },
+    otherPartyDetails: {
+      name: 'Acme Corp',
+      gstin: '24AAACC1234A1Z1',
+      state: 'Gujarat',
+      billingAddress: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat',
+      address: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat',
+      contactPerson: 'Wile E. Coyote',
+      contactPhone: '555-9000',
+    },
+    supplierDetails: {
+      name: 'Inflix Logistics Pvt Ltd',
+      gstin: '24AAAAA0000A1Z5',
+      state: 'Gujarat',
+      billingAddress: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      address: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+    },
+    buyerDetails: {
+      name: 'Acme Corp',
+      gstin: '24AAACC1234A1Z1',
+      state: 'Gujarat',
+      billingAddress: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat',
+      address: 'Commercial Tower A, CG Road, Ahmedabad, Gujarat',
+    },
+    placeOfSupply: 'Gujarat',
+    isInterState: false,
+    items: [
+      {
+        productId: 'prod-3',
+        description: 'UltraWide Monitor 34"',
+        hsnCode: '8528',
+        quantity: 5,
+        unitPrice: 499.00,
+        taxableValue: 2495.00,
+        gstRate: 18,
+        cgstAmount: 224.55,
+        sgstAmount: 224.55,
+        igstAmount: 0,
+        taxRate: 18,
+        taxAmount: 449.10,
+        lineTotal: 2944.10,
+      },
+    ],
+    totalTaxableValue: 2495.00,
+    totalCgst: 224.55,
+    totalSgst: 224.55,
+    totalIgst: 0,
+    totalTax: 449.10,
+    roundOff: -0.10,
+    totalAmount: 2944.00,
+    status: 'Outstanding',
+    amountPaid: 0,
+    issueDate: '2026-08-03',
+    dueDate: '2026-08-17',
+    termsOfDelivery: 'Door Delivery',
+    paymentTerms: 'Net 30 Days',
+    transportationNote: 'Transportation will be extra, as actual.',
+    declarationText: 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+    thankYouNote: 'Thank you for doing business with us!',
+    authorizedSignatoryLabel: 'Authorised Signatory',
+    notes: 'Payment due in 14 days.',
+  },
+];
+
+const initialProformaInvoices = [
+  {
+    id: 'pi-1',
+    proformaNumber: 'PRO/2526/0001',
+    invoiceNumber: 'PRO/2526/0001',
+    type: 'Sales',
+    relatedOrderId: 'so-1',
+    taxRegime: 'GST_INDIA',
+    currencySymbol: '₹',
+    currencyCode: 'INR',
+    ourDetails: {
+      name: 'Inflix Logistics Pvt Ltd',
+      gstin: '24AAAAA0000A1Z5',
+      state: 'Gujarat',
+      billingAddress: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      address: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      email: 'billing@inflix.com',
+      phone: '+91 98765 43210',
+    },
+    otherPartyDetails: {
+      name: 'Stark Enterprises',
+      gstin: '27AAACS5678B1Z2',
+      state: 'Maharashtra',
+      billingAddress: 'Stark Tower, BKC, Mumbai, Maharashtra',
+      address: 'Stark Tower, BKC, Mumbai, Maharashtra',
+      contactPerson: 'Pepper Potts',
+      contactPhone: '555-3000',
+    },
+    supplierDetails: {
+      name: 'Inflix Logistics Pvt Ltd',
+      gstin: '24AAAAA0000A1Z5',
+      state: 'Gujarat',
+      billingAddress: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+      address: '101 Tech Park, SG Highway, Ahmedabad, Gujarat - 380015',
+    },
+    buyerDetails: {
+      name: 'Stark Enterprises',
+      gstin: '27AAACS5678B1Z2',
+      state: 'Maharashtra',
+      billingAddress: 'Stark Tower, BKC, Mumbai, Maharashtra',
+      address: 'Stark Tower, BKC, Mumbai, Maharashtra',
+    },
+    placeOfSupply: 'Maharashtra',
+    isInterState: true,
+    items: [
+      {
+        productId: 'prod-1',
+        description: 'Ergonomic Office Chair',
+        hsnCode: '9403',
+        quantity: 10,
+        unitPrice: 199.99,
+        taxableValue: 1999.90,
+        gstRate: 18,
+        cgstAmount: 0,
+        sgstAmount: 0,
+        igstAmount: 359.98,
+        taxRate: 18,
+        taxAmount: 359.98,
+        lineTotal: 2359.88,
+      },
+    ],
+    totalTaxableValue: 1999.90,
+    totalCgst: 0,
+    totalSgst: 0,
+    totalIgst: 359.98,
+    totalTax: 359.98,
+    roundOff: 0.12,
+    totalAmount: 2360.00,
+    status: 'Sent',
+    issueDate: '2026-08-05',
+    validUntil: '2026-08-20',
+    termsOfDelivery: 'Door Delivery',
+    paymentTerms: 'Net 30 Days',
+    transportationNote: 'Transportation will be extra, as actual.',
+    thankYouNote: 'Thank you for doing business with us!',
+    notes: 'Quotation valid for 15 days. Contact sales for bulk customisation.',
+  },
+];
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('ims-token');
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+const InventoryContext = createContext(undefined);
+
+export const InventoryProvider = ({ children }) => {
+  const [companyProfile, setCompanyProfile] = useState(() => {
+    const saved = localStorage.getItem('ims-company-profile');
+    if (saved) {
+      try {
+        return { ...initialCompanyProfile, ...JSON.parse(saved) };
+      } catch (e) {
+        // ignore
+      }
+    }
+    return initialCompanyProfile;
+  });
+
+  const [products, setProducts] = useState(initialProducts);
+  const [warehouses, setWarehouses] = useState(() => {
+    const saved = localStorage.getItem('ims-warehouses');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // ignore
+      }
+    }
+    return initialWarehouses;
+  });
+  const [suppliers, setSuppliers] = useState(initialSuppliers);
+  const [customers, setCustomers] = useState(initialCustomers);
+  const [transactions, setTransactions] = useState(initialTransactions);
+  const [salesOrders, setSalesOrders] = useState(initialSalesOrders);
+  const [purchaseOrders, setPurchaseOrders] = useState(initialPurchaseOrders);
+  const [users, setUsers] = useState(initialUsers);
+  const [currentUser, setCurrentUser] = useState(() => {
+    const token = localStorage.getItem('ims-token');
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        return payload || initialUsers[0];
+      } catch (e) {
+        return initialUsers[0];
+      }
+    }
+    return null;
+  });
+  const [logs, setLogs] = useState(initialActivityLogs);
+  const [toasts, setToasts] = useState([]);
+  const [dbStatus, setDbStatus] = useState({
+    connected: false,
+    dbName: null,
+    host: null,
+    storage: 'In-Memory',
+    uri: null,
+  });
+
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    const token = localStorage.getItem('ims-token');
+    return Boolean(token && localStorage.getItem('ims-auth') === 'true');
+  });
+
+  const [invoices, setInvoices] = useState(() => {
+    const saved = localStorage.getItem('ims-invoices');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // ignore
+      }
+    }
+    return initialInvoices;
+  });
+
+  const [proformaInvoices, setProformaInvoices] = useState(() => {
+    const saved = localStorage.getItem('ims-proforma-invoices');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // ignore
+      }
+    }
+    return initialProformaInvoices;
+  });
+
+  const addToast = useCallback((message, type = 'info') => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 4000);
+  }, []);
+
+  const removeToast = useCallback((id) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  const logout = useCallback(() => {
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    localStorage.removeItem('ims-auth');
+    localStorage.removeItem('ims-token');
+    addToast('Logged out of Inflix', 'info');
+  }, [addToast]);
+
+  // Hydrate all data from backend API
+  const fetchInitialData = useCallback(async () => {
+    try {
+      const headers = getAuthHeaders();
+      
+      // DB Status (Public)
+      fetch('/api/db-status')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data) setDbStatus(data);
+        })
+        .catch(() => {});
+
+      const token = localStorage.getItem('ims-token');
+      if (!token) return;
+
+      // Verify token with /api/auth/me
+      fetch('/api/auth/me', { headers })
+        .then(res => {
+          if (res.status === 401) {
+            logout();
+            return null;
+          }
+          return res.ok ? res.json() : null;
+        })
+        .then(user => {
+          if (user) {
+            setCurrentUser(user);
+            setIsAuthenticated(true);
+          }
+        })
+        .catch(() => {});
+
+      // Company Profile
+      fetch('/api/company-profile', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data && data.businessName) setCompanyProfile(prev => ({ ...prev, ...data }));
+        })
+        .catch(() => {});
+
+      // Products
+      fetch('/api/products', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setProducts(data);
+        })
+        .catch(() => {});
+
+      // Warehouses
+      fetch('/api/warehouses', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setWarehouses(data);
+        })
+        .catch(() => {});
+
+      // Suppliers
+      fetch('/api/suppliers', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setSuppliers(data);
+        })
+        .catch(() => {});
+
+      // Customers
+      fetch('/api/customers', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setCustomers(data);
+        })
+        .catch(() => {});
+
+      // Users
+      fetch('/api/users', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setUsers(data);
+        })
+        .catch(() => {});
+
+      // Sales Orders
+      fetch('/api/sales-orders', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setSalesOrders(data);
+        })
+        .catch(() => {});
+
+      // Purchase Orders
+      fetch('/api/purchase-orders', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setPurchaseOrders(data);
+        })
+        .catch(() => {});
+
+      // Invoices
+      fetch('/api/invoices', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setInvoices(data);
+        })
+        .catch(() => {});
+
+      // Proformas
+      fetch('/api/proformas', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setProformaInvoices(data);
+        })
+        .catch(() => {});
+
+      // Transactions
+      fetch('/api/transactions', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setTransactions(data);
+        })
+        .catch(() => {});
+
+      // Activity Logs
+      fetch('/api/logs', { headers })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setLogs(data);
+        })
+        .catch(() => {});
+    } catch (err) {
+      console.error('Error hydrating data from API:', err);
+    }
+  }, [logout]);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, [fetchInitialData]);
+
+  // Connect to MongoDB function for UI
+  const connectMongo = async (uri) => {
+    try {
+      const res = await fetch('/api/db/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uri }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Server responded with status ${res.status}`);
+      }
+      setDbStatus({
+        connected: true,
+        dbName: data.dbName,
+        host: data.host,
+        storage: 'MongoDB',
+        uri: uri.replace(/:([^:@]+)@/, ':****@'),
+      });
+      addToast(`Connected to MongoDB database "${data.dbName}"`, 'success');
+      await fetchInitialData();
+      return data;
+    } catch (err) {
+      console.error('MongoDB connect error:', err);
+      addToast(`Failed to connect to MongoDB: ${err.message}`, 'error');
+      throw err;
+    }
+  };
+
+  // Sync to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('ims-company-profile', JSON.stringify(companyProfile));
+    } catch (e) {
+      // ignore
+    }
+  }, [companyProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ims-warehouses', JSON.stringify(warehouses));
+    } catch (e) {
+      // ignore
+    }
+  }, [warehouses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ims-invoices', JSON.stringify(invoices));
+    } catch (e) {
+      // ignore
+    }
+  }, [invoices]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ims-proforma-invoices', JSON.stringify(proformaInvoices));
+    } catch (e) {
+      // ignore
+    }
+  }, [proformaInvoices]);
+
+  const logActivity = (action, details) => {
+    const newLog = {
+      id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      action,
+      details,
+      userId: currentUser?.id || 'usr-1',
+      userName: currentUser?.name || 'Alex Morgan',
+      timestamp: new Date().toISOString(),
+    };
+    setLogs(prev => [newLog, ...prev]);
+    fetch('/api/logs', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(newLog),
+    }).catch(() => {});
+  };
+
+  const addTransaction = (txData) => {
+    const newTx = {
+      ...txData,
+      id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      date: new Date().toISOString(),
+      performedBy: currentUser?.name || 'Alex Morgan',
+    };
+    setTransactions(prev => [newTx, ...prev]);
+    fetch('/api/transactions', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(newTx),
+    }).catch(() => {});
+  };
+
+  const login = async (email, password) => {
+    if (!email || !password) {
+      addToast('Please enter both email and password', 'error');
+      return { success: false, error: 'Email and password are required' };
+    }
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errMsg = data.error || 'Invalid email or password';
+        addToast(errMsg, 'error');
+        return { success: false, error: errMsg };
+      }
+
+      if (data.token) {
+        localStorage.setItem('ims-token', data.token);
+      }
+      localStorage.setItem('ims-auth', 'true');
+      if (data.user) {
+        setCurrentUser(data.user);
+        setUsers(prev => prev.some(u => u.id === data.user.id) ? prev : [...prev, data.user]);
+      }
+      setIsAuthenticated(true);
+      addToast('Logged in successfully', 'success');
+      logActivity('User Login', `User logged in: ${data.user?.email || email}`);
+      await fetchInitialData();
+      return { success: true, user: data.user };
+    } catch (e) {
+      const errMsg = 'Network error or server unreachable';
+      addToast(errMsg, 'error');
+      return { success: false, error: errMsg };
+    }
+  };
+
+  const register = async (name, email, password, department = 'Operations', role = 'Staff') => {
+    if (!name || !email || !password) {
+      addToast('Please fill in all required fields', 'error');
+      return { success: false, error: 'All fields are required' };
+    }
+
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          department,
+          role,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errMsg = data.error || 'Registration failed';
+        addToast(errMsg, 'error');
+        return { success: false, error: errMsg };
+      }
+
+      if (data.token) {
+        localStorage.setItem('ims-token', data.token);
+      }
+      localStorage.setItem('ims-auth', 'true');
+      if (data.user) {
+        setCurrentUser(data.user);
+        setUsers(prev => prev.some(u => u.id === data.user.id) ? prev : [...prev, data.user]);
+      }
+      setIsAuthenticated(true);
+      addToast(`Account created for ${data.user?.name || name}`, 'success');
+      logActivity('User Register', `Registered user ${name} (${email})`);
+      await fetchInitialData();
+      return { success: true, user: data.user };
+    } catch (err) {
+      console.error('Registration failed:', err);
+      const errMsg = 'Network error during registration';
+      addToast(errMsg, 'error');
+      return { success: false, error: errMsg };
+    }
+  };
+
+  const updateCompanyProfile = async (updated) => {
+    const prevProfile = { ...companyProfile };
+    setCompanyProfile(prev => ({ ...prev, ...updated }));
+    addToast('Company GST Profile updated', 'success');
+    logActivity('Update Company Profile', 'Updated company & GST billing configuration');
+
+    try {
+      const res = await fetch('/api/company-profile', {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(updated),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update company profile on backend:', err);
+      setCompanyProfile(prevProfile);
+      addToast('Error: Failed to save company profile to server. Rolled back.', 'error');
+    }
+  };
+
+  const updateUserRole = async (userId, role) => {
+    const previousUsers = [...users];
+    const targetUser = users.find(u => u.id === userId);
+    setUsers(prev => prev.map(u => (u.id === userId ? { ...u, role } : u)));
+    if (currentUser?.id === userId) {
+      setCurrentUser(prev => ({ ...prev, role }));
+    }
+    addToast(`Role updated to ${role}`, 'success');
+    logActivity('Update User Role', `Updated role for ${targetUser ? targetUser.name : userId} to ${role}`);
+
+    try {
+      const res = await fetch(`/api/users/${userId}/role`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ role }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist user role update to backend:', err);
+      setUsers(previousUsers);
+      addToast('Error: Failed to update user role on server. Rolled back.', 'error');
+    }
+  };
+
+  const updateProfile = async (updatedData) => {
+    const previousUser = { ...currentUser };
+    const previousUsers = [...users];
+    setCurrentUser(prev => ({ ...prev, ...updatedData }));
+    setUsers(prev => prev.map(u => (u.id === currentUser?.id ? { ...u, ...updatedData } : u)));
+    addToast('Profile updated successfully', 'success');
+    logActivity('Update Profile', `Updated profile information for ${updatedData.name}`);
+
+    try {
+      const res = await fetch(`/api/users/${currentUser?.id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(updatedData),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist profile update to backend:', err);
+      setCurrentUser(previousUser);
+      setUsers(previousUsers);
+      addToast('Error: Failed to save profile updates on server. Rolled back.', 'error');
+    }
+  };
+
+  const addWarehouse = async (data) => {
+    const newWarehouse = { ...data, id: `wh-${Date.now()}`, isActive: true };
+    const prevWarehouses = [...warehouses];
+    setWarehouses(prev => [...prev, newWarehouse]);
+    addToast(`Warehouse "${newWarehouse.name}" added`, 'success');
+    logActivity('Add Warehouse', `Added warehouse ${newWarehouse.name} (${newWarehouse.location})`);
+
+    try {
+      const res = await fetch('/api/warehouses', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newWarehouse),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist warehouse to backend:', err);
+      setWarehouses(prevWarehouses);
+      addToast('Error: Failed to save warehouse to server. Rolled back.', 'error');
+    }
+  };
+
+  const updateWarehouse = async (id, data) => {
+    const prevWarehouses = [...warehouses];
+    setWarehouses(prev => prev.map(w => (w.id === id ? { ...w, ...data } : w)));
+    addToast('Warehouse updated', 'success');
+    logActivity('Update Warehouse', `Updated warehouse ${id}`);
+
+    try {
+      const res = await fetch(`/api/warehouses/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update warehouse on backend:', err);
+      setWarehouses(prevWarehouses);
+      addToast('Error: Failed to update warehouse on server. Rolled back.', 'error');
+    }
+  };
+
+  const deleteWarehouse = async (id) => {
+    const inUse = products.some(p => p.warehouseId === id && p.isActive !== false);
+    if (inUse) {
+      addToast('Cannot deactivate: products are still assigned to this warehouse. Reassign them first.', 'error');
+      return;
+    }
+    const prevWarehouses = [...warehouses];
+    setWarehouses(prev => prev.map(w => (w.id === id ? { ...w, isActive: false } : w)));
+    addToast('Warehouse deactivated', 'success');
+    logActivity('Deactivate Warehouse', `Deactivated warehouse ${id}`);
+
+    try {
+      const res = await fetch(`/api/warehouses/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Server responded ${res.status}`);
+      }
+    } catch (err) {
+      console.error('Failed to deactivate warehouse on backend:', err);
+      setWarehouses(prevWarehouses);
+      addToast(`Error: ${err.message}. Rolled back.`, 'error');
+    }
+  };
+
+  const addProduct = async (productData) => {
+    const newProduct = {
+      hsnCode: '8471',
+      gstRate: 18,
+      ...productData,
+      id: `prod-${Date.now()}`,
+      isActive: true,
+    };
+    const prevProducts = [...products];
+    setProducts(prev => [...prev, newProduct]);
+    addToast(`Product "${newProduct.name}" added`, 'success');
+    logActivity('Add Product', `Added product ${newProduct.name} (${newProduct.sku})`);
+
+    try {
+      const res = await fetch('/api/products', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newProduct),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist product to backend:', err);
+      setProducts(prevProducts);
+      addToast('Error: Failed to save product to server. Rolled back.', 'error');
+    }
+  };
+
+  const updateProduct = async (id, productData) => {
+    const prevProducts = [...products];
+    setProducts(prev => prev.map(p => (p.id === id ? { ...p, ...productData } : p)));
+    const product = products.find(p => p.id === id);
+    addToast(`Product updated`, 'success');
+    logActivity('Update Product', `Updated product ${product ? product.name : id}`);
+
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(productData),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update product on backend:', err);
+      setProducts(prevProducts);
+      addToast('Error: Failed to update product on server. Rolled back.', 'error');
+    }
+  };
+
+  const deleteProduct = async (id) => {
+    const prevProducts = [...products];
+    const product = products.find(p => p.id === id);
+    setProducts(prev => prev.map(p => (p.id === id ? { ...p, isActive: false } : p)));
+    addToast(`Product "${product?.name || id}" deactivated`, 'info');
+    logActivity('Deactivate Product', `Deactivated product ${product ? product.name : id}`);
+
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to deactivate product on backend:', err);
+      setProducts(prevProducts);
+      addToast('Error: Failed to deactivate product on server. Rolled back.', 'error');
+    }
+  };
+
+  const addSupplier = async (supplierData) => {
+    const newSupplier = {
+      state: 'Gujarat',
+      country: 'India',
+      ...supplierData,
+      id: `sup-${Date.now()}`,
+      isActive: true,
+      rating: 95,
+    };
+    const prevSuppliers = [...suppliers];
+    setSuppliers(prev => [...prev, newSupplier]);
+    addToast(`Supplier "${newSupplier.name}" added`, 'success');
+    logActivity('Add Supplier', `Added supplier ${newSupplier.name}`);
+
+    try {
+      const res = await fetch('/api/suppliers', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newSupplier),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist supplier to backend:', err);
+      setSuppliers(prevSuppliers);
+      addToast('Error: Failed to save supplier to server. Rolled back.', 'error');
+    }
+  };
+
+  const updateSupplier = async (id, supplierData) => {
+    const prevSuppliers = [...suppliers];
+    setSuppliers(prev => prev.map(s => (s.id === id ? { ...s, ...supplierData } : s)));
+    addToast(`Supplier updated`, 'success');
+
+    try {
+      const res = await fetch(`/api/suppliers/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(supplierData),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update supplier on backend:', err);
+      setSuppliers(prevSuppliers);
+      addToast('Error: Failed to update supplier on server. Rolled back.', 'error');
+    }
+  };
+
+  const deleteSupplier = async (id) => {
+    const prevSuppliers = [...suppliers];
+    const sup = suppliers.find(s => s.id === id);
+    setSuppliers(prev => prev.map(s => (s.id === id ? { ...s, isActive: false } : s)));
+    addToast(`Supplier "${sup?.name || id}" deactivated`, 'info');
+
+    try {
+      const res = await fetch(`/api/suppliers/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to deactivate supplier on backend:', err);
+      setSuppliers(prevSuppliers);
+      addToast('Error: Failed to deactivate supplier on server. Rolled back.', 'error');
+    }
+  };
+
+  const addCustomer = async (customerData) => {
+    const newCustomer = {
+      state: 'Gujarat',
+      country: 'India',
+      totalOrders: 0,
+      outstandingBalance: 0,
+      isActive: true,
+      ...customerData,
+      id: `cust-${Date.now()}`,
+    };
+    const prevCustomers = [...customers];
+    setCustomers(prev => [...prev, newCustomer]);
+    addToast(`Customer "${newCustomer.name}" added`, 'success');
+    logActivity('Add Customer', `Added customer ${newCustomer.name}`);
+
+    try {
+      const res = await fetch('/api/customers', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newCustomer),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist customer to backend:', err);
+      setCustomers(prevCustomers);
+      addToast('Error: Failed to save customer to server. Rolled back.', 'error');
+    }
+  };
+
+  const updateCustomer = async (id, customerData) => {
+    const prevCustomers = [...customers];
+    setCustomers(prev => prev.map(c => (c.id === id ? { ...c, ...customerData } : c)));
+    addToast(`Customer updated`, 'success');
+
+    try {
+      const res = await fetch(`/api/customers/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(customerData),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update customer on backend:', err);
+      setCustomers(prevCustomers);
+      addToast('Error: Failed to update customer on server. Rolled back.', 'error');
+    }
+  };
+
+  const deleteCustomer = async (id) => {
+    const prevCustomers = [...customers];
+    const cust = customers.find(c => c.id === id);
+    setCustomers(prev => prev.map(c => (c.id === id ? { ...c, isActive: false } : c)));
+    addToast(`Customer "${cust?.name || id}" deactivated`, 'info');
+
+    try {
+      const res = await fetch(`/api/customers/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to deactivate customer on backend:', err);
+      setCustomers(prevCustomers);
+      addToast('Error: Failed to deactivate customer on server. Rolled back.', 'error');
+    }
+  };
+
+  const generateInvoiceFromOrder = (orderId, orderType, dueInDays = 14) => {
+    const existing = invoices.find(i => i.relatedOrderId === orderId && i.type === orderType);
+    if (existing) {
+      addToast(`${orderType === 'Purchase' ? 'Bill' : 'Invoice'} ${existing.invoiceNumber} already exists for this order`, 'info');
+      return existing;
+    }
+
+    const nextSeq = invoices.filter(i => i.type === orderType).length + 1;
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const startYear = month >= 4 ? year : year - 1;
+    const endYear = startYear + 1;
+    const fyStr = `${String(startYear).slice(-2)}${String(endYear).slice(-2)}`;
+    const prefix = orderType === 'Purchase' ? 'BILL' : 'INV';
+    const invoiceNumber = `${prefix}/${fyStr}/${String(nextSeq).padStart(4, '0')}`;
+
+    let ourDetails;
+    let otherPartyDetails;
+    let supplierDetails;
+    let buyerDetails;
+    let orderItems = [];
+
+    ourDetails = {
+      name: companyProfile.businessName,
+      gstin: companyProfile.gstin,
+      state: companyProfile.state,
+      billingAddress: companyProfile.address,
+      address: companyProfile.address,
+      email: companyProfile.email,
+      phone: companyProfile.phone,
+      pan: companyProfile.pan,
+    };
+
+    if (orderType === 'Sales') {
+      const order = salesOrders.find(o => o.id === orderId);
+      if (!order) throw new Error('Sales order not found');
+      orderItems = order.items;
+      const customer = customers.find(c => c.id === order.customerId || c.name === order.customerName);
+      
+      otherPartyDetails = {
+        name: order.customerName,
+        gstin: customer?.gstin || '',
+        taxId: customer?.taxId || '',
+        country: customer?.country || 'India',
+        state: customer?.state || companyProfile.state,
+        billingAddress: customer?.address || '',
+        address: customer?.address || '',
+        shippingAddress: customer?.shippingAddress || customer?.address || '',
+        contactPerson: customer?.contactPerson,
+        contactPhone: customer?.phone,
+        contactEmail: customer?.email,
+      };
+
+      supplierDetails = { ...ourDetails };
+      buyerDetails = { ...otherPartyDetails };
+    } else {
+      const order = purchaseOrders.find(o => o.id === orderId);
+      if (!order) throw new Error('Purchase order not found');
+      orderItems = order.items;
+      const supplier = suppliers.find(s => s.id === order.supplierId || s.name === order.supplierName);
+      
+      otherPartyDetails = {
+        name: order.supplierName,
+        gstin: supplier?.gstin || '',
+        taxId: supplier?.taxId || '',
+        country: supplier?.country || 'India',
+        state: supplier?.state || companyProfile.state,
+        billingAddress: supplier?.address || '',
+        address: supplier?.address || '',
+        contactPerson: supplier?.contactPerson,
+        contactPhone: supplier?.phone,
+        contactEmail: supplier?.email,
+      };
+
+      supplierDetails = { ...otherPartyDetails };
+      buyerDetails = { ...ourDetails };
+    }
+
+    const placeOfSupply = (orderType === 'Sales' ? otherPartyDetails.state : ourDetails.state) || companyProfile.state;
+    const supplierState = orderType === 'Sales' ? ourDetails.state : otherPartyDetails.state;
+    const isInterState = (supplierState || '').trim().toLowerCase() !== placeOfSupply.trim().toLowerCase();
+    const regime = companyProfile.taxRegime || 'GST_INDIA';
+
+    let totalTaxableValue = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
+    let totalTax = 0;
+
+    const items = orderItems.map(item => {
+      const prod = products.find(p => p.id === item.productId);
+      const taxableValue = item.quantity * item.unitPrice;
+      const gstRate = prod?.gstRate ?? 18;
+      const hsnCode = prod?.hsnCode ?? '8471';
+      const description = prod?.name || 'Product Item';
+
+      let cgstAmount = 0;
+      let sgstAmount = 0;
+      let igstAmount = 0;
+      let itemTaxRate = 0;
+      let itemTaxAmount = 0;
+
+      if (regime === 'GST_INDIA') {
+        itemTaxRate = gstRate;
+        if (isInterState) {
+          igstAmount = Number((taxableValue * (gstRate / 100)).toFixed(2));
+          itemTaxAmount = igstAmount;
+        } else {
+          cgstAmount = Number((taxableValue * (gstRate / 200)).toFixed(2));
+          sgstAmount = Number((taxableValue * (gstRate / 200)).toFixed(2));
+          itemTaxAmount = cgstAmount + sgstAmount;
+        }
+      } else if (regime === 'VAT') {
+        itemTaxRate = prod?.taxRate ?? companyProfile.defaultVatRate ?? 20;
+        itemTaxAmount = Number((taxableValue * (itemTaxRate / 100)).toFixed(2));
+      } else if (regime === 'SALES_TAX') {
+        itemTaxRate = prod?.taxRate ?? companyProfile.defaultSalesTaxRate ?? 8;
+        itemTaxAmount = Number((taxableValue * (itemTaxRate / 100)).toFixed(2));
+      } else {
+        itemTaxRate = 0;
+        itemTaxAmount = 0;
+      }
+
+      const lineTotal = Number((taxableValue + itemTaxAmount).toFixed(2));
+      totalTaxableValue += taxableValue;
+      totalCgst += cgstAmount;
+      totalSgst += sgstAmount;
+      totalIgst += igstAmount;
+      totalTax += itemTaxAmount;
+
+      return {
+        productId: item.productId,
+        description,
+        hsnCode,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxableValue,
+        gstRate: regime === 'GST_INDIA' ? gstRate : undefined,
+        cgstAmount,
+        sgstAmount,
+        igstAmount,
+        taxRate: itemTaxRate,
+        taxAmount: itemTaxAmount,
+        lineTotal,
+      };
+    });
+
+    const rawTotal = totalTaxableValue + totalTax;
+    const roundedTotal = Math.round(rawTotal);
+    const roundOff = Number((roundedTotal - rawTotal).toFixed(2));
+
+    const issueDateStr = new Date().toISOString().split('T')[0];
+    const dueDateStr = new Date(Date.now() + dueInDays * 86400000).toISOString().split('T')[0];
+
+    const newInvoice = {
+      id: `inv-${Date.now()}`,
+      invoiceNumber,
+      type: orderType,
+      relatedOrderId: orderId,
+      taxRegime: regime,
+      currencySymbol: companyProfile.currencySymbol || '₹',
+      currencyCode: companyProfile.currencyCode || 'INR',
+      ourDetails,
+      otherPartyDetails,
+      supplierDetails,
+      buyerDetails,
+      placeOfSupply,
+      isInterState,
+      items,
+      totalTaxableValue: Number(totalTaxableValue.toFixed(2)),
+      totalCgst: Number(totalCgst.toFixed(2)),
+      totalSgst: Number(totalSgst.toFixed(2)),
+      totalIgst: Number(totalIgst.toFixed(2)),
+      totalTax: Number(totalTax.toFixed(2)),
+      roundOff,
+      totalAmount: roundedTotal,
+      status: 'Outstanding',
+      amountPaid: 0,
+      issueDate: issueDateStr,
+      dueDate: dueDateStr,
+      termsOfDelivery: companyProfile.defaultTermsOfDelivery || 'Door Delivery',
+      paymentTerms: companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      transportationNote: companyProfile.transportationNote || 'Transportation will be extra, as actual.',
+      declarationText: companyProfile.declarationText || 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+      thankYouNote: companyProfile.thankYouNote || 'Thank you for doing business with us!',
+      authorizedSignatoryLabel: companyProfile.authorizedSignatoryLabel || 'Authorised Signatory',
+      notes: `${orderType === 'Sales' ? 'Tax Invoice' : 'Purchase Bill'} generated for ${orderType} Order. Payment due in ${dueInDays} days.`,
+    };
+
+    setInvoices(prev => [newInvoice, ...prev]);
+    addToast(`${orderType === 'Sales' ? 'Invoice' : 'Bill'} ${invoiceNumber} created successfully`, 'success');
+    logActivity('Generate Document', `Generated ${orderType === 'Sales' ? 'Invoice' : 'Bill'} ${invoiceNumber} for ${orderType} Order ${orderId}`);
+
+    fetch('/api/invoices', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(newInvoice),
+    }).catch(err => {
+      console.error('Failed to save invoice to backend:', err);
+      addToast('Warning: invoice could not be saved to backend.', 'error');
+    });
+
+    return newInvoice;
+  };
+
+  const generateProformaFromOrder = (orderId, orderType = 'Sales', validForDays = 15) => {
+    const nextSeq = proformaInvoices.length + 1;
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const startYear = month >= 4 ? year : year - 1;
+    const endYear = startYear + 1;
+    const fyStr = `${String(startYear).slice(-2)}${String(endYear).slice(-2)}`;
+    const proformaNumber = `PRO/${fyStr}/${String(nextSeq).padStart(4, '0')}`;
+
+    let ourDetails;
+    let otherPartyDetails;
+    let supplierDetails;
+    let buyerDetails;
+    let orderItems = [];
+
+    ourDetails = {
+      name: companyProfile.businessName,
+      gstin: companyProfile.gstin,
+      state: companyProfile.state,
+      billingAddress: companyProfile.address,
+      address: companyProfile.address,
+      email: companyProfile.email,
+      phone: companyProfile.phone,
+      pan: companyProfile.pan,
+    };
+
+    if (orderType === 'Sales') {
+      const order = salesOrders.find(o => o.id === orderId);
+      if (!order) throw new Error('Sales order not found');
+      orderItems = order.items;
+      const customer = customers.find(c => c.id === order.customerId || c.name === order.customerName);
+      
+      otherPartyDetails = {
+        name: order.customerName,
+        gstin: customer?.gstin || '',
+        taxId: customer?.taxId || '',
+        country: customer?.country || 'India',
+        state: customer?.state || companyProfile.state,
+        billingAddress: customer?.address || '',
+        address: customer?.address || '',
+        shippingAddress: customer?.shippingAddress || customer?.address || '',
+        contactPerson: customer?.contactPerson,
+        contactPhone: customer?.phone,
+        contactEmail: customer?.email,
+      };
+
+      supplierDetails = { ...ourDetails };
+      buyerDetails = { ...otherPartyDetails };
+    } else {
+      const order = purchaseOrders.find(o => o.id === orderId);
+      if (!order) throw new Error('Purchase order not found');
+      orderItems = order.items;
+      const supplier = suppliers.find(s => s.id === order.supplierId || s.name === order.supplierName);
+      
+      otherPartyDetails = {
+        name: order.supplierName,
+        gstin: supplier?.gstin || '',
+        taxId: supplier?.taxId || '',
+        country: supplier?.country || 'India',
+        state: supplier?.state || companyProfile.state,
+        billingAddress: supplier?.address || '',
+        address: supplier?.address || '',
+        contactPerson: supplier?.contactPerson,
+        contactPhone: supplier?.phone,
+        contactEmail: supplier?.email,
+      };
+
+      supplierDetails = { ...otherPartyDetails };
+      buyerDetails = { ...ourDetails };
+    }
+
+    const placeOfSupply = (orderType === 'Sales' ? otherPartyDetails.state : ourDetails.state) || companyProfile.state;
+    const supplierState = orderType === 'Sales' ? ourDetails.state : otherPartyDetails.state;
+    const isInterState = (supplierState || '').trim().toLowerCase() !== placeOfSupply.trim().toLowerCase();
+    const regime = companyProfile.taxRegime || 'GST_INDIA';
+
+    let totalTaxableValue = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
+    let totalTax = 0;
+
+    const items = orderItems.map(item => {
+      const prod = products.find(p => p.id === item.productId);
+      const taxableValue = item.quantity * item.unitPrice;
+      const gstRate = prod?.gstRate ?? 18;
+      const hsnCode = prod?.hsnCode ?? '8471';
+      const description = prod?.name || 'Product Item';
+
+      let cgstAmount = 0;
+      let sgstAmount = 0;
+      let igstAmount = 0;
+      let itemTaxRate = 0;
+      let itemTaxAmount = 0;
+
+      if (regime === 'GST_INDIA') {
+        itemTaxRate = gstRate;
+        if (isInterState) {
+          igstAmount = Number((taxableValue * (gstRate / 100)).toFixed(2));
+          itemTaxAmount = igstAmount;
+        } else {
+          cgstAmount = Number((taxableValue * (gstRate / 200)).toFixed(2));
+          sgstAmount = Number((taxableValue * (gstRate / 200)).toFixed(2));
+          itemTaxAmount = cgstAmount + sgstAmount;
+        }
+      } else if (regime === 'VAT') {
+        itemTaxRate = prod?.taxRate ?? companyProfile.defaultVatRate ?? 20;
+        itemTaxAmount = Number((taxableValue * (itemTaxRate / 100)).toFixed(2));
+      } else if (regime === 'SALES_TAX') {
+        itemTaxRate = prod?.taxRate ?? companyProfile.defaultSalesTaxRate ?? 8;
+        itemTaxAmount = Number((taxableValue * (itemTaxRate / 100)).toFixed(2));
+      } else {
+        itemTaxRate = 0;
+        itemTaxAmount = 0;
+      }
+
+      const lineTotal = Number((taxableValue + itemTaxAmount).toFixed(2));
+      totalTaxableValue += taxableValue;
+      totalCgst += cgstAmount;
+      totalSgst += sgstAmount;
+      totalIgst += igstAmount;
+      totalTax += itemTaxAmount;
+
+      return {
+        productId: item.productId,
+        description,
+        hsnCode,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxableValue,
+        gstRate: regime === 'GST_INDIA' ? gstRate : undefined,
+        cgstAmount,
+        sgstAmount,
+        igstAmount,
+        taxRate: itemTaxRate,
+        taxAmount: itemTaxAmount,
+        lineTotal,
+      };
+    });
+
+    const rawTotal = totalTaxableValue + totalTax;
+    const roundedTotal = Math.round(rawTotal);
+    const roundOff = Number((roundedTotal - rawTotal).toFixed(2));
+
+    const issueDateStr = new Date().toISOString().split('T')[0];
+    const validUntilStr = new Date(Date.now() + validForDays * 86400000).toISOString().split('T')[0];
+
+    const newProforma = {
+      id: `pi-${Date.now()}`,
+      proformaNumber,
+      invoiceNumber: proformaNumber,
+      type: orderType,
+      relatedOrderId: orderId,
+      taxRegime: regime,
+      currencySymbol: companyProfile.currencySymbol || '₹',
+      currencyCode: companyProfile.currencyCode || 'INR',
+      ourDetails,
+      otherPartyDetails,
+      supplierDetails,
+      buyerDetails,
+      placeOfSupply,
+      isInterState,
+      items,
+      totalTaxableValue: Number(totalTaxableValue.toFixed(2)),
+      totalCgst: Number(totalCgst.toFixed(2)),
+      totalSgst: Number(totalSgst.toFixed(2)),
+      totalIgst: Number(totalIgst.toFixed(2)),
+      totalTax: Number(totalTax.toFixed(2)),
+      roundOff,
+      totalAmount: roundedTotal,
+      status: 'Sent',
+      issueDate: issueDateStr,
+      validUntil: validUntilStr,
+      termsOfDelivery: companyProfile.defaultTermsOfDelivery || 'Door Delivery',
+      paymentTerms: companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      transportationNote: companyProfile.transportationNote || 'Transportation will be extra, as actual.',
+      thankYouNote: companyProfile.thankYouNote || 'Thank you for doing business with us!',
+      notes: `Commercial quote valid for ${validForDays} days from issue.`,
+    };
+
+    setProformaInvoices(prev => [newProforma, ...prev]);
+    addToast(`Proforma Invoice ${proformaNumber} created`, 'success');
+    logActivity('Generate Proforma', `Generated Proforma ${proformaNumber} for ${orderType} Order ${orderId}`);
+
+    fetch('/api/proformas', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(newProforma),
+    }).catch(err => {
+      console.error('Failed to save proforma to backend:', err);
+      addToast('Warning: proforma could not be saved to backend.', 'error');
+    });
+
+    return newProforma;
+  };
+
+  const convertProformaToInvoice = async (proformaId, dueInDays = 14) => {
+    const proforma = proformaInvoices.find(p => p.id === proformaId);
+    if (!proforma) throw new Error('Proforma invoice not found');
+
+    const orderType = proforma.type || 'Sales';
+    const nextSeq = invoices.filter(i => i.type === orderType).length + 1;
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const startYear = month >= 4 ? year : year - 1;
+    const endYear = startYear + 1;
+    const fyStr = `${String(startYear).slice(-2)}${String(endYear).slice(-2)}`;
+    const prefix = orderType === 'Purchase' ? 'BILL' : 'INV';
+    const invoiceNumber = `${prefix}/${fyStr}/${String(nextSeq).padStart(4, '0')}`;
+
+    const issueDateStr = new Date().toISOString().split('T')[0];
+    const dueDateStr = new Date(Date.now() + dueInDays * 86400000).toISOString().split('T')[0];
+
+    const newInvoice = {
+      id: `inv-${Date.now()}`,
+      invoiceNumber,
+      type: orderType,
+      relatedOrderId: proforma.relatedOrderId,
+      proformaId: proforma.id,
+      taxRegime: proforma.taxRegime,
+      currencySymbol: proforma.currencySymbol || companyProfile.currencySymbol || '₹',
+      currencyCode: proforma.currencyCode || companyProfile.currencyCode || 'INR',
+      ourDetails: proforma.ourDetails ? { ...proforma.ourDetails } : undefined,
+      otherPartyDetails: proforma.otherPartyDetails ? { ...proforma.otherPartyDetails } : undefined,
+      supplierDetails: { ...proforma.supplierDetails },
+      buyerDetails: { ...proforma.buyerDetails },
+      placeOfSupply: proforma.placeOfSupply,
+      isInterState: proforma.isInterState,
+      items: proforma.items.map(it => ({ ...it })),
+      totalTaxableValue: proforma.totalTaxableValue,
+      totalCgst: proforma.totalCgst,
+      totalSgst: proforma.totalSgst,
+      totalIgst: proforma.totalIgst,
+      totalTax: proforma.totalTax,
+      roundOff: proforma.roundOff,
+      totalAmount: proforma.totalAmount,
+      status: 'Outstanding',
+      amountPaid: 0,
+      issueDate: issueDateStr,
+      dueDate: dueDateStr,
+      termsOfDelivery: proforma.termsOfDelivery || companyProfile.defaultTermsOfDelivery || 'Door Delivery',
+      paymentTerms: proforma.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      transportationNote: proforma.transportationNote || companyProfile.transportationNote || 'Transportation will be extra, as actual.',
+      declarationText: companyProfile.declarationText || 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+      thankYouNote: proforma.thankYouNote || companyProfile.thankYouNote || 'Thank you for doing business with us!',
+      authorizedSignatoryLabel: companyProfile.authorizedSignatoryLabel || 'Authorised Signatory',
+      notes: `Converted from Proforma Invoice ${proforma.proformaNumber || proforma.invoiceNumber}.`,
+    };
+
+    setProformaInvoices(prev =>
+      prev.map(p =>
+        p.id === proformaId
+          ? {
+              ...p,
+              status: 'Converted',
+              convertedToInvoiceId: newInvoice.id,
+              convertedAt: new Date().toISOString(),
+            }
+          : p
+      )
+    );
+
+    setInvoices(prev => [newInvoice, ...prev]);
+    addToast(`Converted ${proforma.proformaNumber || proforma.invoiceNumber} to ${orderType === 'Purchase' ? 'Bill' : 'Tax Invoice'} ${invoiceNumber}`, 'success');
+    logActivity('Convert Proforma', `Converted Proforma ${proforma.proformaNumber || proforma.invoiceNumber} to Tax Invoice ${invoiceNumber}`);
+
+    try {
+      await fetch('/api/invoices', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newInvoice),
+      });
+
+      await fetch(`/api/proformas/${proformaId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          status: 'Converted',
+          linkedTaxDocumentId: newInvoice.id,
+          convertedToInvoiceId: newInvoice.id,
+          convertedAt: new Date().toISOString(),
+        }),
+      });
+    } catch (err) {
+      console.error('Failed to persist converted invoice to backend:', err);
+      addToast('Warning: converted invoice updates may not have saved to server.', 'error');
+    }
+
+    return newInvoice;
+  };
+
+  const convertProformaToTaxInvoice = (proformaId, dueInDays = 14) => {
+    return convertProformaToInvoice(proformaId, dueInDays);
+  };
+
+  const updateProformaStatus = async (proformaId, status) => {
+    const prevProformas = [...proformaInvoices];
+    setProformaInvoices(prev =>
+      prev.map(p => (p.id === proformaId ? { ...p, status } : p))
+    );
+    addToast(`Proforma status updated to ${status}`, 'info');
+    logActivity('Update Proforma Status', `Updated Proforma ${proformaId} status to ${status}`);
+
+    try {
+      const res = await fetch(`/api/proformas/${proformaId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update proforma status on backend:', err);
+      setProformaInvoices(prevProformas);
+      addToast('Error: Failed to update proforma status on server. Rolled back.', 'error');
+    }
+  };
+
+  const deleteProformaInvoice = async (proformaId) => {
+    const prevProformas = [...proformaInvoices];
+    setProformaInvoices(prev => prev.filter(p => p.id !== proformaId));
+    addToast('Proforma invoice removed', 'info');
+    logActivity('Delete Proforma', `Deleted Proforma ${proformaId}`);
+
+    try {
+      const res = await fetch(`/api/proformas/${proformaId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to delete proforma on backend:', err);
+      setProformaInvoices(prevProformas);
+      addToast('Error: Failed to delete proforma on server. Rolled back.', 'error');
+    }
+  };
+
+  const recordPayment = async (invoiceId, amount) => {
+    if (amount <= 0) return;
+    const prevInvoices = [...invoices];
+    let updatedInvoice = null;
+    setInvoices((prev) =>
+      prev.map((inv) => {
+        if (inv.id === invoiceId) {
+          const newPaid = (inv.amountPaid || 0) + amount;
+          const status = newPaid >= inv.totalAmount ? 'Paid' : 'Partially Paid';
+          updatedInvoice = {
+            ...inv,
+            amountPaid: Math.min(newPaid, inv.totalAmount),
+            status,
+          };
+          return updatedInvoice;
+        }
+        return inv;
+      })
+    );
+    const sym = companyProfile.currencySymbol || '₹';
+    logActivity('Payment Recorded', `Recorded payment of ${formatCurrency(amount, companyProfile.currencyCode, companyProfile.currencySymbol)} for Invoice ID: ${invoiceId}`);
+    addToast(`Recorded payment of ${sym}${amount.toLocaleString()} for invoice`, 'success');
+
+    if (updatedInvoice) {
+      try {
+        const res = await fetch(`/api/invoices/${invoiceId}`, {
+          method: 'PUT',
+          headers: getAuthHeaders(),
+          body: JSON.stringify(updatedInvoice),
+        });
+        if (!res.ok) throw new Error(`Server responded ${res.status}`);
+      } catch (err) {
+        console.error('Failed to save payment to backend:', err);
+        setInvoices(prevInvoices);
+        addToast('Error: Payment could not be saved to server. Rolled back.', 'error');
+      }
+    }
+  };
+
+  const adjustStock = async (productId, quantityDelta, type, notes) => {
+    const product = products.find(p => p.id === productId);
+    if (!product) return;
+    if (!notes || !notes.trim()) {
+      addToast('A reason/note is required for every stock adjustment', 'error');
+      return;
+    }
+
+    const prevProducts = [...products];
+    const newStock = product.currentStock + quantityDelta;
+    setProducts(prev =>
+      prev.map(p => (p.id === productId ? { ...p, currentStock: newStock } : p))
+    );
+
+    let sourceWarehouseId;
+    let destinationWarehouseId;
+
+    if (quantityDelta > 0 || type === 'Stock In') {
+      destinationWarehouseId = product.warehouseId;
+    } else {
+      sourceWarehouseId = product.warehouseId;
+    }
+
+    addTransaction({
+      productId,
+      type,
+      quantity: Math.abs(quantityDelta),
+      sourceWarehouseId,
+      destinationWarehouseId,
+      notes,
+      referenceNumber: `ADJ-${Date.now()}`,
+    });
+
+    addToast(`Stock ${quantityDelta > 0 ? 'increased' : 'decreased'} for "${product.name}"`, 'success');
+    logActivity('Stock Adjustment', `Adjusted stock for ${product.name} by ${quantityDelta} units (${type}) — ${notes}`);
+
+    try {
+      const res = await fetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ currentStock: newStock }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist stock adjustment to backend:', err);
+      setProducts(prevProducts);
+      addToast('Error: Failed to save stock adjustment on server. Rolled back.', 'error');
+    }
+  };
+
+  const transferStock = async (productId, fromWarehouseId, toWarehouseId, quantity, notes) => {
+    const product = products.find(p => p.id === productId);
+    if (!product) return;
+    if (!notes || !notes.trim()) {
+      addToast('A reason/note is required for every warehouse transfer', 'error');
+      return;
+    }
+
+    const prevProducts = [...products];
+    setProducts(prev =>
+      prev.map(p => (p.id === productId ? { ...p, warehouseId: toWarehouseId } : p))
+    );
+
+    addTransaction({
+      productId,
+      type: 'Warehouse Transfer',
+      quantity,
+      sourceWarehouseId: fromWarehouseId,
+      destinationWarehouseId: toWarehouseId,
+      notes,
+      referenceNumber: `TRF-${Date.now()}`,
+    });
+
+    addToast(`Transferred ${quantity} units of "${product.name}"`, 'success');
+    logActivity(
+      'Warehouse Transfer',
+      `Transferred ${quantity} units of ${product.name} from ${fromWarehouseId} to ${toWarehouseId}`
+    );
+
+    try {
+      const res = await fetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ warehouseId: toWarehouseId }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist warehouse transfer to backend:', err);
+      setProducts(prevProducts);
+      addToast('Error: Failed to save warehouse transfer on server. Rolled back.', 'error');
+    }
+  };
+
+  const addSalesOrder = async (orderData) => {
+    const requestedQuantities = {};
+    for (const item of orderData.items) {
+      requestedQuantities[item.productId] = (requestedQuantities[item.productId] || 0) + item.quantity;
+    }
+
+    for (const [productId, reqQty] of Object.entries(requestedQuantities)) {
+      const product = products.find(p => p.id === productId);
+      if (!product || product.currentStock < reqQty) {
+        addToast(`Insufficient stock for ${product ? product.name : 'product'}`, 'error');
+        throw new Error(`Insufficient stock for ${product ? product.name : productId}`);
+      }
+    }
+
+    const newOrderNumber = `SO-2026-${String(salesOrders.length + 1).padStart(3, '0')}`;
+    const subtotal = orderData.items.reduce((sum, item) => sum + item.quantity * (item.unitPrice || item.price || 0), 0);
+    const discountAmount = orderData.discountPercent ? (subtotal * orderData.discountPercent) / 100 : 0;
+    const totalAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+
+    const newOrder = {
+      id: `so-${Date.now()}`,
+      orderNumber: newOrderNumber,
+      soNumber: newOrderNumber,
+      customerName: orderData.customerName,
+      customerId: orderData.customerId,
+      items: orderData.items.map(item => ({ ...item, unitPrice: item.unitPrice || item.price || 0, price: item.unitPrice || item.price || 0 })),
+      status: orderData.status || 'Confirmed',
+      priority: orderData.priority || 'Normal',
+      totalAmount,
+      discountPercent: orderData.discountPercent,
+      shippingAddress: orderData.shippingAddress,
+      expectedDeliveryDate: orderData.expectedDeliveryDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      paymentTerms: orderData.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      paymentMethod: orderData.paymentMethod || 'Bank Transfer',
+      notes: orderData.notes,
+      createdAt: new Date().toISOString().split('T')[0],
+      orderDate: new Date().toISOString().split('T')[0],
+    };
+
+    const prevSalesOrders = [...salesOrders];
+    const prevCustomers = [...customers];
+    const prevProducts = [...products];
+
+    setSalesOrders(prev => [newOrder, ...prev]);
+
+    if (orderData.customerId) {
+      setCustomers(prev =>
+        prev.map(c =>
+          c.id === orderData.customerId
+            ? { ...c, totalOrders: c.totalOrders + 1, outstandingBalance: c.outstandingBalance + totalAmount }
+            : c
+        )
+      );
+    }
+
+    setProducts(prevProducts => {
+      return prevProducts.map(product => {
+        const reqQty = requestedQuantities[product.id];
+        if (!reqQty) return product;
+        return {
+          ...product,
+          currentStock: product.currentStock - reqQty,
+        };
+      });
+    });
+
+    const txsToCreate = [];
+    for (const [productId, qty] of Object.entries(requestedQuantities)) {
+      const product = products.find(p => p.id === productId);
+      txsToCreate.push({
+        productId,
+        type: 'Sale',
+        quantity: qty,
+        sourceWarehouseId: product?.warehouseId,
+        notes: `Sales Order ${newOrderNumber} for ${orderData.customerName}`,
+        referenceNumber: newOrderNumber,
+      });
+    }
+
+    txsToCreate.forEach(tx => addTransaction(tx));
+    addToast(`Sales Order "${newOrderNumber}" created`, 'success');
+    logActivity('Create Sales Order', `Created Sales Order ${newOrderNumber} for ${orderData.customerName}`);
+
+    try {
+      const res = await fetch('/api/sales-orders', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newOrder),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist sales order to backend:', err);
+      setSalesOrders(prevSalesOrders);
+      setCustomers(prevCustomers);
+      setProducts(prevProducts);
+      addToast('Error: Failed to save sales order on server. Rolled back.', 'error');
+    }
+  };
+
+  const updateSalesOrderStatus = async (orderId, newStatus) => {
+    const prevSalesOrders = [...salesOrders];
+    setSalesOrders(prev => prev.map(so => (so.id === orderId ? { ...so, status: newStatus } : so)));
+    addToast(`Sales Order status updated to ${newStatus}`, 'info');
+    logActivity('Update Sales Order Status', `Updated SO ${orderId} status to ${newStatus}`);
+
+    try {
+      const res = await fetch(`/api/sales-orders/${orderId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update sales order status on backend:', err);
+      setSalesOrders(prevSalesOrders);
+      addToast('Error: Failed to update sales order status on server. Rolled back.', 'error');
+    }
+  };
+
+  const recomputeSupplierRating = (supplierId, currentPOs) => {
+    const supplierPOs = currentPOs.filter(po => po.supplierId === supplierId || po.supplierName === supplierId);
+    if (supplierPOs.length === 0) return;
+    const receivedPOs = supplierPOs.filter(po => po.status === 'Received');
+    const rating = Math.min(100, Math.round((receivedPOs.length / supplierPOs.length) * 100));
+    setSuppliers(prev => prev.map(s => (s.id === supplierId || s.name === supplierId ? { ...s, rating } : s)));
+  };
+
+  const updatePurchaseOrderStatus = async (orderId, newStatus) => {
+    const order = purchaseOrders.find(po => po.id === orderId);
+    if (!order) return;
+
+    const previousStatus = order.status;
+    const prevPOs = [...purchaseOrders];
+    const prevProducts = [...products];
+
+    setPurchaseOrders(prev => {
+      const updatedPOs = prev.map(po => (po.id === orderId ? { ...po, status: newStatus } : po));
+      if (order.supplierId) {
+        setTimeout(() => recomputeSupplierRating(order.supplierId, updatedPOs), 0);
+      }
+      return updatedPOs;
+    });
+
+    if (newStatus === 'Received' && previousStatus !== 'Received') {
+      const txsToCreate = [];
+
+      setProducts(prevProducts => {
+        return prevProducts.map(product => {
+          const itemsForProduct = order.items.filter(item => item.productId === product.id);
+          if (itemsForProduct.length === 0) return product;
+          const totalQty = itemsForProduct.reduce((sum, item) => sum + item.quantity, 0);
+          return { ...product, currentStock: product.currentStock + totalQty };
+        });
+      });
+
+      for (const item of order.items) {
+        const product = products.find(p => p.id === item.productId);
+        txsToCreate.push({
+          productId: item.productId,
+          type: 'Purchase',
+          quantity: item.quantity,
+          destinationWarehouseId: product?.warehouseId,
+          notes: `Received Purchase Order ${order.orderNumber}`,
+          referenceNumber: order.orderNumber,
+        });
+      }
+
+      txsToCreate.forEach(tx => addTransaction(tx));
+      addToast(`Purchase Order ${order.orderNumber} marked as Received`, 'success');
+      logActivity('Purchase Order Received', `Marked PO ${order.orderNumber} as Received`);
+    } else {
+      addToast(`Updated PO ${order.orderNumber} status to ${newStatus}`, 'info');
+      logActivity('Purchase Order Updated', `Updated PO ${order.orderNumber} status to ${newStatus}`);
+    }
+
+    try {
+      const res = await fetch(`/api/purchase-orders/${orderId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to update purchase order status on backend:', err);
+      setPurchaseOrders(prevPOs);
+      setProducts(prevProducts);
+      addToast('Error: Failed to update purchase order status on server. Rolled back.', 'error');
+    }
+  };
+
+  const addPurchaseOrder = async (orderData) => {
+    const newOrderNumber = `PO-2026-${String(purchaseOrders.length + 1).padStart(3, '0')}`;
+    const totalAmount = orderData.items.reduce((sum, item) => sum + item.quantity * (item.unitPrice || item.price || 0), 0);
+
+    const newOrder = {
+      id: `po-${Date.now()}`,
+      orderNumber: newOrderNumber,
+      poNumber: newOrderNumber,
+      supplierName: orderData.supplierName,
+      supplierId: orderData.supplierId,
+      items: orderData.items.map(item => ({ ...item, unitPrice: item.unitPrice || item.price || 0, price: item.unitPrice || item.price || 0 })),
+      status: orderData.status || 'Ordered',
+      priority: orderData.priority || 'Normal',
+      totalAmount,
+      shippingAddress: orderData.shippingAddress || companyProfile.address,
+      expectedDate: orderData.expectedDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      paymentTerms: orderData.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      paymentMethod: orderData.paymentMethod || 'Bank Transfer',
+      notes: orderData.notes,
+      createdAt: new Date().toISOString().split('T')[0],
+      orderDate: new Date().toISOString().split('T')[0],
+    };
+
+    const prevPOs = [...purchaseOrders];
+    setPurchaseOrders(prev => [newOrder, ...prev]);
+    addToast(`Purchase Order "${newOrderNumber}" created`, 'success');
+    logActivity('Create Purchase Order', `Created PO ${newOrderNumber} from ${orderData.supplierName}`);
+
+    try {
+      const res = await fetch('/api/purchase-orders', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newOrder),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist purchase order to backend:', err);
+      setPurchaseOrders(prevPOs);
+      addToast('Error: Failed to save purchase order on server. Rolled back.', 'error');
+    }
+  };
+
+  return (
+    <InventoryContext.Provider
+      value={{
+        products,
+        warehouses,
+        suppliers,
+        customers,
+        transactions,
+        salesOrders,
+        purchaseOrders,
+        users,
+        currentUser,
+        logs,
+        toasts,
+        companyProfile,
+        invoices,
+        proformaInvoices,
+        dbStatus,
+        connectMongo,
+        fetchInitialData,
+        isAuthenticated,
+        login,
+        register,
+        logout,
+        updateCompanyProfile,
+        generateInvoiceFromOrder,
+        generateProformaFromOrder,
+        convertProformaToInvoice,
+        convertProformaToTaxInvoice,
+        updateProformaStatus,
+        deleteProformaInvoice,
+        recordPayment,
+        addToast,
+        removeToast,
+        adjustStock,
+        transferStock,
+        updateUserRole,
+        updateProfile,
+        addSalesOrder,
+        updateSalesOrderStatus,
+        updatePurchaseOrderStatus,
+        addPurchaseOrder,
+        addTransaction,
+        logActivity,
+        addWarehouse,
+        updateWarehouse,
+        deleteWarehouse,
+        addProduct,
+        updateProduct,
+        deleteProduct,
+        addSupplier,
+        updateSupplier,
+        deleteSupplier,
+        addCustomer,
+        updateCustomer,
+        deleteCustomer,
+      }}
+    >
+      {children}
+
+      {/* Render Toast Notifications */}
+      <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+        {toasts.map(toast => (
+          <div
+            key={toast.id}
+            className={`pointer-events-auto p-3 rounded-lg text-xs font-semibold shadow-lg border backdrop-blur-md transition flex items-center justify-between ${
+              toast.type === 'success'
+                ? 'bg-emerald-950/90 text-emerald-300 border-emerald-800'
+                : toast.type === 'error'
+                ? 'bg-red-950/90 text-red-300 border-red-800'
+                : 'bg-slate-900/90 text-slate-200 border-slate-700'
+            }`}
+          >
+            <span>{toast.message}</span>
+            <button
+              onClick={() => removeToast(toast.id)}
+              className="ml-3 text-slate-400 hover:text-white cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+    </InventoryContext.Provider>
+  );
+};
+
+export const useInventory = () => {
+  const context = useContext(InventoryContext);
+  if (!context) {
+    throw new Error('useInventory must be used within an InventoryProvider');
+  }
+  return context;
+};
