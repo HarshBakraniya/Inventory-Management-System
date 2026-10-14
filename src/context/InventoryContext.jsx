@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { formatCurrency } from '../utils/formatCurrency';
 
 const initialCompanyProfile = {
@@ -348,6 +348,18 @@ export const InventoryProvider = ({ children }) => {
   const [invoices, setInvoices] = useState([]);
   const [proformaInvoices, setProformaInvoices] = useState([]);
 
+  // ===== INFINITE-LOOP HARD FIX =====
+  // Refs so callbacks do not change identity every render.
+  const currentUserRef = useRef(currentUser);
+  const logoutRef = useRef(null);
+  const fetchCompanyProfileRef = useRef(null);
+  const hydrateLockRef = useRef(false); // true while a hydrate is in flight or done for this session
+  const lastHydrateAtRef = useRef(0);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
   const addToast = useCallback((message, type = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
     setToasts(prev => [...prev, { id, message, type }]);
@@ -362,6 +374,7 @@ export const InventoryProvider = ({ children }) => {
 
   const logout = useCallback(async (isSuspended = false, suppressToast = false) => {
     const token = localStorage.getItem('ims-token');
+    const userSnapshot = currentUserRef.current;
     if (token && !isSuspended) {
       try {
         fetch('/api/auth/logout', {
@@ -371,14 +384,16 @@ export const InventoryProvider = ({ children }) => {
             'Authorization': `Bearer ${token}`,
           },
           body: JSON.stringify({
-            userId: currentUser?.id,
-            userName: currentUser?.name,
-            companyId: currentUser?.companyId,
+            userId: userSnapshot?.id,
+            userName: userSnapshot?.name,
+            companyId: userSnapshot?.companyId,
           }),
         }).catch(() => {});
       } catch (_) {}
     }
 
+    hydrateLockRef.current = false;
+    lastHydrateAtRef.current = 0;
     setIsAuthenticated(false);
     setCurrentUser(null);
     setCompanyProfile(defaultBlankCompanyProfile);
@@ -406,7 +421,11 @@ export const InventoryProvider = ({ children }) => {
         addToast('Logged out of Inflix', 'info');
       }
     }
-  }, [addToast, currentUser]);
+  }, [addToast]);
+
+  useEffect(() => {
+    logoutRef.current = logout;
+  }, [logout]);
 
   // Dedicated fetch for live company profile & plan details
   const fetchCompanyProfile = useCallback(async () => {
@@ -415,9 +434,10 @@ export const InventoryProvider = ({ children }) => {
     try {
       const res = await fetch('/api/company-profile', {
         headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
       });
       if (res.status === 403) {
-        logout(true);
+        logoutRef.current?.(true);
         return;
       }
       if (res.ok) {
@@ -427,217 +447,139 @@ export const InventoryProvider = ({ children }) => {
     } catch (err) {
       console.error('Error fetching company profile:', err);
     }
-  }, [logout]);
-
-  // Hydrate all data from backend API
-  const fetchInitialData = useCallback(async () => {
-    try {
-      const headers = getAuthHeaders();
-      
-      // DB Status (Public)
-      fetch('/api/db-status')
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data) setDbStatus(data);
-        })
-        .catch(() => {});
-
-      const token = localStorage.getItem('ims-token');
-      if (!token) return;
-
-      // Verify token with /api/auth/me
-      fetch('/api/auth/me', { headers })
-        .then(res => {
-          if (res.status === 403) {
-            logout(true);
-            return null;
-          }
-          if (res.status === 401) {
-            logout(false);
-            return null;
-          }
-          return res.ok ? res.json() : null;
-        })
-        .then(user => {
-          if (user) {
-            setCurrentUser(user);
-            setIsAuthenticated(true);
-          }
-        })
-        .catch(() => {});
-
-      // Company Profile (with live plan and pricing)
-      fetchCompanyProfile();
-
-      // Products
-      fetch('/api/products', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setProducts(data);
-        })
-        .catch(() => {});
-
-      // Warehouses
-      fetch('/api/warehouses', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setWarehouses(data);
-        })
-        .catch(() => {});
-
-      // Suppliers
-      fetch('/api/suppliers', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setSuppliers(data);
-        })
-        .catch(() => {});
-
-      // Customers
-      fetch('/api/customers', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setCustomers(data);
-        })
-        .catch(() => {});
-
-      // Users
-      fetch('/api/users', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setUsers(data);
-        })
-        .catch(() => {});
-
-      // Sales Orders
-      fetch('/api/sales-orders', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setSalesOrders(data);
-        })
-        .catch(() => {});
-
-      // Purchase Orders
-      fetch('/api/purchase-orders', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setPurchaseOrders(data);
-        })
-        .catch(() => {});
-
-      // Invoices
-      fetch('/api/invoices', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setInvoices(data);
-        })
-        .catch(() => {});
-
-      // Proformas
-      fetch('/api/proformas', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setProformaInvoices(data);
-        })
-        .catch(() => {});
-
-      // Transactions
-      fetch('/api/transactions', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setTransactions(data);
-        })
-        .catch(() => {});
-
-      // Activity Logs
-      fetch('/api/logs', { headers })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (Array.isArray(data)) setLogs(data);
-        })
-        .catch(() => {});
-    } catch (err) {
-      console.error('Error hydrating data from API:', err);
-    }
-  }, [logout, fetchCompanyProfile]);
+  }, []);
 
   useEffect(() => {
-    fetchInitialData();
+    fetchCompanyProfileRef.current = fetchCompanyProfile;
+  }, [fetchCompanyProfile]);
 
-    // Refresh company profile & live plan on window/tab focus (safety net)
+  // Hydrate all data from backend API
+  // HARD LOCK: never run concurrent hydrates; never run more than once per 3s
+  const fetchInitialData = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force) {
+      if (hydrateLockRef.current) {
+        console.log('[Inflix] hydrate skipped — already in flight or completed this session');
+        return;
+      }
+      if (now - lastHydrateAtRef.current < 3000) {
+        console.log('[Inflix] hydrate skipped — rate limit (3s)');
+        return;
+      }
+    }
+    hydrateLockRef.current = true;
+    lastHydrateAtRef.current = now;
+
+    try {
+      const headers = {
+        ...getAuthHeaders(),
+        'Cache-Control': 'no-cache',
+      };
+
+      // DB Status (Public)
+      try {
+        const res = await fetch('/api/db-status', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data) setDbStatus(data);
+        }
+      } catch (err) {
+        console.error('[Inflix] db-status failed — is backend running? (npm run server)', err);
+      }
+
+      const token = localStorage.getItem('ims-token');
+      if (!token) {
+        return;
+      }
+
+      // Verify token with /api/auth/me
+      try {
+        const res = await fetch('/api/auth/me', { headers, cache: 'no-store' });
+        if (res.status === 403) {
+          logoutRef.current?.(true);
+          return;
+        }
+        if (res.status === 401) {
+          logoutRef.current?.(false);
+          return;
+        }
+        if (res.ok) {
+          const user = await res.json();
+          if (user) {
+            setCurrentUser(prev => {
+              if (
+                prev &&
+                prev.id === user.id &&
+                prev.email === user.email &&
+                prev.companyId === user.companyId &&
+                prev.name === user.name
+              ) {
+                return prev;
+              }
+              return user;
+            });
+            setIsAuthenticated(true);
+            localStorage.setItem('ims-auth', 'true');
+          }
+        }
+      } catch (_) {}
+
+      // Company profile
+      await fetchCompanyProfileRef.current?.();
+
+      // Load collections in parallel — once
+      const load = async (url, setter) => {
+        try {
+          const res = await fetch(url, { headers, cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data)) setter(data);
+        } catch (_) {}
+      };
+
+      await Promise.all([
+        load('/api/products', setProducts),
+        load('/api/warehouses', setWarehouses),
+        load('/api/suppliers', setSuppliers),
+        load('/api/customers', setCustomers),
+        load('/api/users', setUsers),
+        load('/api/sales-orders', setSalesOrders),
+        load('/api/purchase-orders', setPurchaseOrders),
+        load('/api/invoices', setInvoices),
+        load('/api/proformas', setProformaInvoices),
+        load('/api/transactions', setTransactions),
+        load('/api/logs', setLogs),
+      ]);
+    } catch (err) {
+      console.error('Error hydrating data from API:', err);
+    } finally {
+      // Keep lock true so automatic effects cannot re-hydrate in a loop.
+      // login/register/logout/connectMongo pass force=true or reset the lock.
+      hydrateLockRef.current = true;
+    }
+  }, []);
+
+  // Mount once only. StrictMode may double-invoke in DEV — lock + rate limit stop a storm.
+  useEffect(() => {
+    fetchInitialData(false);
     const handleFocus = () => {
+      // Only refresh profile on focus — NOT full hydrate (that caused storms)
       if (localStorage.getItem('ims-token')) {
-        fetchCompanyProfile();
+        fetchCompanyProfileRef.current?.();
       }
     };
     window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [fetchInitialData, fetchCompanyProfile]);
-
-  // Real-Time Push of Subscription & Plan Changes via Server-Sent Events (SSE)
+  // SSE DISABLED for stability — was opening/canceling EventSource in a tight loop
+  // when the effect re-ran or the stream errored. Re-enable later with a single
+  // connection keyed only on user id and a backoff on error.
   useEffect(() => {
-    if (!currentUser) return;
-    const token = localStorage.getItem('ims-token');
-    if (!token) return;
+    // intentionally empty — no EventSource
+  }, []);
 
-    const es = new EventSource(`/api/company/subscription-events?token=${encodeURIComponent(token)}`);
-
-    es.addEventListener('company-status-changed', (e) => {
-      try {
-        const { status } = JSON.parse(e.data);
-        if (status === 'suspended') {
-          addToast('Your company account has been suspended. Contact support.', 'error');
-          logout(true, true);
-        }
-      } catch (err) {
-        console.error('Error handling company-status-changed event:', err);
-      }
-    });
-
-    es.addEventListener('plan-changed', () => {
-      fetchCompanyProfile();
-      addToast('Your subscription plan has been updated.', 'info');
-    });
-
-    es.addEventListener('plan-price-changed', (e) => {
-      try {
-        const { newPrice, priceMonthly } = JSON.parse(e.data);
-        fetchCompanyProfile();
-        const displayVal = priceMonthly !== undefined ? priceMonthly : newPrice;
-        addToast(`Your plan's price has been updated to ₹${Number(displayVal).toLocaleString('en-IN')}.`, 'info');
-      } catch (err) {
-        fetchCompanyProfile();
-        addToast("Your plan's price has been updated.", 'info');
-      }
-    });
-
-    es.addEventListener('company-deleted', () => {
-      addToast('Your company account has been removed.', 'error');
-      logout(false, true);
-    });
-
-    es.addEventListener('support-reply', (e) => {
-      try {
-        const payload = JSON.parse(e.data);
-        addToast('Support team replied to your ticket', 'info');
-        window.dispatchEvent(new CustomEvent('inflix-support-reply', { detail: payload }));
-      } catch (err) {
-        console.error('Error handling support-reply event:', err);
-      }
-    });
-
-    es.onerror = () => {
-      // EventSource auto-reconnects on its own; just log, don't spam toasts on transient drops
-      console.warn('Subscription event stream disconnected, retrying...');
-    };
-
-    return () => {
-      es.close();
-    };
-  }, [currentUser, logout, addToast, fetchCompanyProfile]);
 
   // Connect to MongoDB function for UI
   const connectMongo = async (uri) => {
@@ -659,7 +601,9 @@ export const InventoryProvider = ({ children }) => {
         uri: uri.replace(/:([^:@]+)@/, ':****@'),
       });
       addToast(`Connected to MongoDB database "${data.dbName}"`, 'success');
-      await fetchInitialData();
+      hydrateLockRef.current = false;
+      lastHydrateAtRef.current = 0;
+      await fetchInitialData(true);
       return data;
     } catch (err) {
       console.error('MongoDB connect error:', err);
@@ -742,7 +686,9 @@ export const InventoryProvider = ({ children }) => {
       setIsAuthenticated(true);
       addToast('Logged in successfully', 'success');
       logActivity('User Login', `User logged in: ${data.user?.email || email}`);
-      await fetchInitialData();
+      hydrateLockRef.current = false;
+      lastHydrateAtRef.current = 0;
+      await fetchInitialData(true);
       return { success: true, isSuperAdmin: false, user: data.user };
     } catch (e) {
       const errMsg = 'Network error or server unreachable';
@@ -789,7 +735,9 @@ export const InventoryProvider = ({ children }) => {
       setIsAuthenticated(true);
       addToast(`Account created for ${data.user?.name || name}`, 'success');
       logActivity('User Register', `Registered user ${name} (${email}) with plan ${planId}`);
-      await fetchInitialData();
+      hydrateLockRef.current = false;
+      lastHydrateAtRef.current = 0;
+      await fetchInitialData(true);
       return { success: true, user: data.user };
     } catch (err) {
       console.error('Registration failed:', err);

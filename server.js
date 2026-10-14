@@ -4,8 +4,15 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DIST_DIR = path.join(__dirname, 'dist');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -15,6 +22,59 @@ const SUPER_ADMIN_JWT_SECRET = process.env.SUPER_ADMIN_JWT_SECRET || 'inflix-sup
 
 app.use(cors());
 app.use(express.json());
+
+// ----------------------------------------------------
+// STOP REQUEST STORMS (infinite client loops)
+// Normal page load ~15 APIs is fine. Runaway loops get HTTP 429.
+// ----------------------------------------------------
+const _rlWindowMs = 10_000;
+const _rlMaxPerWindow = 150;
+const _rlHits = new Map();
+
+function clientKey(req) {
+  const auth = req.headers['authorization'] || '';
+  const q = req.query?.token ? String(req.query.token).slice(0, 24) : '';
+  return auth || q || req.ip || 'anon';
+}
+
+function apiStormGuard(req, res, next) {
+  if (req.path === '/api/health' || req.path === '/api/db-status') return next();
+  if (req.path === '/api/company/subscription-events') return next();
+
+  const key = clientKey(req);
+  const now = Date.now();
+  let entry = _rlHits.get(key);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + _rlWindowMs };
+    _rlHits.set(key, entry);
+  }
+  entry.count += 1;
+
+  if (entry.count === _rlMaxPerWindow + 1) {
+    console.warn(`[StormGuard] Blocking runaway client ${String(key).slice(0, 40)}... (${entry.count} req / 10s)`);
+  }
+  if (entry.count > _rlMaxPerWindow) {
+    res.setHeader('Retry-After', '5');
+    return res.status(429).json({
+      error: 'Too many requests — possible infinite loop on the client. Wait and refresh.',
+      retryAfterSeconds: 5,
+    });
+  }
+  next();
+}
+
+app.use('/api', apiStormGuard);
+
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
+// Serve the built frontend (npm run build) so a single `npm run server`
+// works standalone too, without needing the Vite dev-server proxy.
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+}
 
 let isMongoConnected = false;
 
@@ -878,7 +938,7 @@ async function connectDB(uriToConnect = currentMongoUri) {
   }
 }
 
-connectDB();
+await connectDB();
 
 // ----------------------------------------------------
 // Authentication Middleware (Strict JWT Check with Tenant Scoping & Suspension Guard)
@@ -900,16 +960,27 @@ async function authenticateToken(req, res, next) {
       req.user.companyId = 'company-demo';
     }
 
-    // Check company suspension on every authenticated request
+    // Suspension check cached 30s — avoids Mongo hammering during client storms
     try {
-      let company;
-      if (isMongoConnected) {
-        company = await CompanyModel.findOne({ id: req.user.companyId });
-      } else {
-        company = (memoryStore.companies || initialCompanies).find(c => c.id === req.user.companyId);
+      const cid = req.user.companyId;
+      if (!global.__inflixCompanyStatusCache) global.__inflixCompanyStatusCache = new Map();
+      const cache = global.__inflixCompanyStatusCache;
+      const now = Date.now();
+      const cached = cache.get(cid);
+      let status = cached && (now - cached.at < 30000) ? cached.status : null;
+
+      if (status === null) {
+        let company;
+        if (isMongoConnected) {
+          company = await CompanyModel.findOne({ id: cid }).select('status').lean();
+        } else {
+          company = (memoryStore.companies || initialCompanies).find(c => c.id === cid);
+        }
+        status = company?.status || 'active';
+        cache.set(cid, { status, at: now });
       }
 
-      if (company && company.status === 'suspended') {
+      if (status === 'suspended') {
         return res.status(403).json({
           error: 'Your organization account has been suspended. Please contact your system administrator.',
           suspended: true,
@@ -972,7 +1043,13 @@ const requireAdmin = requireSuperAdmin;
 const sseClients = new Map(); // companyId -> Set of Express res objects
 
 app.get('/api/company/subscription-events', authenticateToken, (req, res) => {
+  // DISABLE_SSE=1 in .env turns this off (stops EventSource reconnect while debugging)
+  if (process.env.DISABLE_SSE === '1' || process.env.DISABLE_SSE === 'true') {
+    return res.status(204).end();
+  }
+
   const companyId = req.user.companyId || 'company-demo';
+  const userId = req.user.id || req.user.email || 'anon';
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -985,7 +1062,16 @@ app.get('/api/company/subscription-events', authenticateToken, (req, res) => {
   if (!sseClients.has(companyId)) {
     sseClients.set(companyId, new Set());
   }
-  sseClients.get(companyId).add(res);
+  const _sseSet = sseClients.get(companyId);
+  // Drop prior streams for same user (stops cancel/reconnect storms)
+  for (const existing of [..._sseSet]) {
+    if (existing.__inflixUserId === userId) {
+      try { existing.end(); } catch (_) {}
+      _sseSet.delete(existing);
+    }
+  }
+  res.__inflixUserId = userId;
+  _sseSet.add(res);
 
   // Send initial connection comment
   res.write(':connected\n\n');
@@ -3817,6 +3903,24 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Unmatched /api/* → JSON 404 (never fall through to the SPA shell below)
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `No API route for ${req.method} ${req.originalUrl}` });
+});
+
+// SPA fallback: any other GET request serves index.html so React Router
+// (client-side routes like /settings, /orders, etc.) works on a hard refresh.
+if (fs.existsSync(DIST_DIR)) {
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+}
+
 app.listen(PORT, () => {
   console.log(`[Inflix Server] Running on http://localhost:${PORT} (${isMongoConnected ? 'MongoDB' : 'In-Memory'})`);
+  if (fs.existsSync(DIST_DIR)) {
+    console.log(`[Inflix Server] Serving built frontend from ${DIST_DIR} — app is available at http://localhost:${PORT}`);
+  } else {
+    console.log('[Inflix Server] No dist/ build found — run "npm run build" to serve the frontend from this same server, or use "npm run dev" for the Vite dev server with API proxy.');
+  }
 });
