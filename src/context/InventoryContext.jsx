@@ -348,12 +348,11 @@ export const InventoryProvider = ({ children }) => {
   const [invoices, setInvoices] = useState([]);
   const [proformaInvoices, setProformaInvoices] = useState([]);
 
-  // ===== INFINITE-LOOP HARD FIX =====
-  // Refs so callbacks do not change identity every render.
+  // Stable refs — prevent infinite hydrate loops (no dependency on currentUser identity)
   const currentUserRef = useRef(currentUser);
   const logoutRef = useRef(null);
   const fetchCompanyProfileRef = useRef(null);
-  const hydrateLockRef = useRef(false); // true while a hydrate is in flight or done for this session
+  const hydrateLockRef = useRef(false);
   const lastHydrateAtRef = useRef(0);
 
   useEffect(() => {
@@ -453,17 +452,16 @@ export const InventoryProvider = ({ children }) => {
     fetchCompanyProfileRef.current = fetchCompanyProfile;
   }, [fetchCompanyProfile]);
 
-  // Hydrate all data from backend API
-  // HARD LOCK: never run concurrent hydrates; never run more than once per 3s
+  // Hydrate all data from backend API (ONCE per session — no SSE)
   const fetchInitialData = useCallback(async (force = false) => {
     const now = Date.now();
     if (!force) {
       if (hydrateLockRef.current) {
-        console.log('[Inflix] hydrate skipped — already in flight or completed this session');
+        console.log('[Inflix] hydrate skipped — already completed this session');
         return;
       }
       if (now - lastHydrateAtRef.current < 3000) {
-        console.log('[Inflix] hydrate skipped — rate limit (3s)');
+        console.log('[Inflix] hydrate skipped — rate limit');
         return;
       }
     }
@@ -471,12 +469,8 @@ export const InventoryProvider = ({ children }) => {
     lastHydrateAtRef.current = now;
 
     try {
-      const headers = {
-        ...getAuthHeaders(),
-        'Cache-Control': 'no-cache',
-      };
+      const headers = { ...getAuthHeaders(), 'Cache-Control': 'no-cache' };
 
-      // DB Status (Public)
       try {
         const res = await fetch('/api/db-status', { cache: 'no-store' });
         if (res.ok) {
@@ -488,11 +482,8 @@ export const InventoryProvider = ({ children }) => {
       }
 
       const token = localStorage.getItem('ims-token');
-      if (!token) {
-        return;
-      }
+      if (!token) return;
 
-      // Verify token with /api/auth/me
       try {
         const res = await fetch('/api/auth/me', { headers, cache: 'no-store' });
         if (res.status === 403) {
@@ -524,10 +515,8 @@ export const InventoryProvider = ({ children }) => {
         }
       } catch (_) {}
 
-      // Company profile
       await fetchCompanyProfileRef.current?.();
 
-      // Load collections in parallel — once
       const load = async (url, setter) => {
         try {
           const res = await fetch(url, { headers, cache: 'no-store' });
@@ -553,32 +542,18 @@ export const InventoryProvider = ({ children }) => {
     } catch (err) {
       console.error('Error hydrating data from API:', err);
     } finally {
-      // Keep lock true so automatic effects cannot re-hydrate in a loop.
-      // login/register/logout/connectMongo pass force=true or reset the lock.
       hydrateLockRef.current = true;
     }
   }, []);
 
-  // Mount once only. StrictMode may double-invoke in DEV — lock + rate limit stop a storm.
+  // Mount once: load data. No EventSource / SSE.
   useEffect(() => {
     fetchInitialData(false);
-    const handleFocus = () => {
-      // Only refresh profile on focus — NOT full hydrate (that caused storms)
-      if (localStorage.getItem('ims-token')) {
-        fetchCompanyProfileRef.current?.();
-      }
-    };
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // SSE DISABLED for stability — was opening/canceling EventSource in a tight loop
-  // when the effect re-ran or the stream errored. Re-enable later with a single
-  // connection keyed only on user id and a backoff on error.
-  useEffect(() => {
-    // intentionally empty — no EventSource
-  }, []);
+  // SSE REMOVED — support & admin work via normal REST when user opens those pages.
+  // Future enhancement: optional real-time notifications (SSE) for suspend / support-reply only.
 
 
   // Connect to MongoDB function for UI

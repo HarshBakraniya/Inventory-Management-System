@@ -23,10 +23,7 @@ const SUPER_ADMIN_JWT_SECRET = process.env.SUPER_ADMIN_JWT_SECRET || 'inflix-sup
 app.use(cors());
 app.use(express.json());
 
-// ----------------------------------------------------
-// STOP REQUEST STORMS (infinite client loops)
-// Normal page load ~15 APIs is fine. Runaway loops get HTTP 429.
-// ----------------------------------------------------
+// Safety net only (not a substitute for fixing client loops). High enough for normal hydrate.
 const _rlWindowMs = 10_000;
 const _rlMaxPerWindow = 150;
 const _rlHits = new Map();
@@ -49,14 +46,10 @@ function apiStormGuard(req, res, next) {
     _rlHits.set(key, entry);
   }
   entry.count += 1;
-
-  if (entry.count === _rlMaxPerWindow + 1) {
-    console.warn(`[StormGuard] Blocking runaway client ${String(key).slice(0, 40)}... (${entry.count} req / 10s)`);
-  }
   if (entry.count > _rlMaxPerWindow) {
     res.setHeader('Retry-After', '5');
     return res.status(429).json({
-      error: 'Too many requests — possible infinite loop on the client. Wait and refresh.',
+      error: 'Too many requests. Wait a few seconds and refresh.',
       retryAfterSeconds: 5,
     });
   }
@@ -64,7 +57,6 @@ function apiStormGuard(req, res, next) {
 }
 
 app.use('/api', apiStormGuard);
-
 app.use('/api', (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
@@ -960,7 +952,6 @@ async function authenticateToken(req, res, next) {
       req.user.companyId = 'company-demo';
     }
 
-    // Suspension check cached 30s — avoids Mongo hammering during client storms
     try {
       const cid = req.user.companyId;
       if (!global.__inflixCompanyStatusCache) global.__inflixCompanyStatusCache = new Map();
@@ -968,7 +959,6 @@ async function authenticateToken(req, res, next) {
       const now = Date.now();
       const cached = cache.get(cid);
       let status = cached && (now - cached.at < 30000) ? cached.status : null;
-
       if (status === null) {
         let company;
         if (isMongoConnected) {
@@ -979,7 +969,6 @@ async function authenticateToken(req, res, next) {
         status = company?.status || 'active';
         cache.set(cid, { status, at: now });
       }
-
       if (status === 'suspended') {
         return res.status(403).json({
           error: 'Your organization account has been suspended. Please contact your system administrator.',
@@ -989,7 +978,6 @@ async function authenticateToken(req, res, next) {
     } catch (err) {
       console.error('[AuthMiddleware] Error checking company suspension:', err.message);
     }
-
     next();
   });
 }
@@ -1043,57 +1031,11 @@ const requireAdmin = requireSuperAdmin;
 const sseClients = new Map(); // companyId -> Set of Express res objects
 
 app.get('/api/company/subscription-events', authenticateToken, (req, res) => {
-  // DISABLE_SSE=1 in .env turns this off (stops EventSource reconnect while debugging)
-  if (process.env.DISABLE_SSE === '1' || process.env.DISABLE_SSE === 'true') {
-    return res.status(204).end();
-  }
-
-  const companyId = req.user.companyId || 'company-demo';
-  const userId = req.user.id || req.user.email || 'anon';
-
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  if (typeof res.flushHeaders === 'function') {
-    res.flushHeaders();
-  }
-
-  if (!sseClients.has(companyId)) {
-    sseClients.set(companyId, new Set());
-  }
-  const _sseSet = sseClients.get(companyId);
-  // Drop prior streams for same user (stops cancel/reconnect storms)
-  for (const existing of [..._sseSet]) {
-    if (existing.__inflixUserId === userId) {
-      try { existing.end(); } catch (_) {}
-      _sseSet.delete(existing);
-    }
-  }
-  res.__inflixUserId = userId;
-  _sseSet.add(res);
-
-  // Send initial connection comment
-  res.write(':connected\n\n');
-
-  // Heartbeat every 25s to keep connection alive through proxies/load balancers
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(':heartbeat\n\n');
-    } catch (_) {}
-  }, 25000);
-
-  req.on('close', () => {
-    clearInterval(heartbeat);
-    const clientSet = sseClients.get(companyId);
-    if (clientSet) {
-      clientSet.delete(res);
-      if (clientSet.size === 0) {
-        sseClients.delete(companyId);
-      }
-    }
-  });
+  // SSE disabled for Inflix college build — support/admin use REST only.
+  // Future: re-enable for suspend / support-reply notifications only.
+  return res.status(204).end();
 });
+
 
 function pushToCompany(companyId, eventName, payload) {
   const clients = sseClients.get(companyId);
