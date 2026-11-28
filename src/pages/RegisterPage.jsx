@@ -171,23 +171,6 @@ export const RegisterPage = ({ onSwitchToLogin, onGoToLanding }) => {
             />
           </div>
 
-          <div>
-            <label className="block text-theme-muted mb-1 font-semibold flex items-center gap-1.5">
-              <Building className="w-3.5 h-3.5 text-[#76B900]" /> Department
-            </label>
-            <select
-              value={department}
-              onChange={e => setDepartment(e.target.value)}
-              className="w-full bg-theme-bg border border-theme rounded-xl p-3 text-theme-primary focus:outline-none focus:border-[#76B900]"
-            >
-              <option value="Operations">Operations & Logistics</option>
-              <option value="Warehouse Management">Warehouse Management</option>
-              <option value="Procurement">Procurement & Sourcing</option>
-              <option value="Sales & Billing">Sales & Billing</option>
-              <option value="Finance & Tax">Finance & Tax</option>
-            </select>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-theme-muted mb-1 font-semibold flex items-center gap-1">

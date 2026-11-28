@@ -32,6 +32,7 @@ export const UsersPage = () => {
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [role, setRole] = useState('Staff');
 
   // Quota & Plan details
   const currentPlan = companyProfile?.plan;
@@ -69,6 +70,7 @@ export const UsersPage = () => {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         department: department.trim(),
+        role,
         password: password.trim() || 'Password@123',
       });
       setIsModalOpen(false);
@@ -114,14 +116,14 @@ export const UsersPage = () => {
           </p>
         </div>
 
-        <button
+        { role == "Admin" && <button
           id="btn-add-user"
           onClick={handleOpenModal}
           className="flex items-center gap-2 px-4 py-2.5 bg-[#76B900] hover:bg-[#68a300] text-black rounded-xl font-bold text-xs shadow-lg shadow-[#76B900]/20 transition transform active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Add Team Member</span>
-        </button>
+        </button> }
       </div>
 
       {/* User Management Section */}
@@ -277,6 +279,19 @@ export const UsersPage = () => {
                     <option value="Finance">Finance</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block text-theme-muted mb-1 font-semibold">Role</label>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
+                  >
+                    <option value="Admin">Admin</option>
+                    <option value="Manager">Manager</option>
+                    <option value="Staff">Staff</option>
+                    <option value="Viewer">Viewer</option>
+                  </select>
+                </div> 
                 <div>
                   <label className="block text-theme-muted mb-1 font-semibold">Temporary Password</label>
                   <input

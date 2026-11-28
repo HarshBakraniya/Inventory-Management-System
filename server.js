@@ -1296,6 +1296,7 @@ app.post('/api/auth/login', async (req, res) => {
     name: user.name,
     email: user.email,
     department: user.department,
+    role: user.role || 'Staff',
     status: user.status,
     companyId,
     lastActive: now,
@@ -1373,6 +1374,7 @@ app.post('/api/auth/register', async (req, res) => {
     name: name.trim(),
     email: email.trim().toLowerCase(),
     status: 'Active',
+    role: 'Admin',
     department,
     companyId,
     passwordHash,
@@ -2066,7 +2068,7 @@ app.get('/api/users', authenticateToken, async (req, res) => {
 
 app.post('/api/users', authenticateToken, async (req, res) => {
   const companyId = req.user.companyId;
-  const { name, email, password, department = 'Operations', status = 'Active', id } = req.body;
+  const { name, email, password, department = 'Operations', role = 'Staff', status = 'Active', id } = req.body;
   if (!name || !email) {
     return res.status(400).json({ error: 'Name and email are required' });
   }
@@ -2074,6 +2076,14 @@ app.post('/api/users', authenticateToken, async (req, res) => {
   if (!/^[A-Za-z ]+$/.test(name.trim())) {
     return res.status(400).json({ error: 'Name must contain only alphabetic characters and spaces' });
   }
+
+    const emailNorm = email.trim().toLowerCase();
+    const emailTaken = isMongoConnected
+      ? await UserModel.findOne({ email: emailNorm })
+      : (memoryStore.users || []).find(u => (u.email || '').toLowerCase() === emailNorm);
+    if (emailTaken) {
+      return res.status(409).json({ error: 'A user with this email address already exists' });
+    }
 
   // Check plan user limits
   const { plan } = await getCompanyPlanDetails(companyId);
@@ -2101,6 +2111,7 @@ app.post('/api/users', authenticateToken, async (req, res) => {
     companyId,
     name,
     email: email.trim().toLowerCase(),
+    role,
     status,
     department,
     passwordHash,

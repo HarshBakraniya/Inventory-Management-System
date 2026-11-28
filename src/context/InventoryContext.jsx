@@ -587,13 +587,13 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
-  const logActivity = (action, details) => {
+  const logActivity = (action, details, actor = null) => {
     const newLog = {
       id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       action,
       details,
-      userId: currentUser?.id || 'usr-1',
-      userName: currentUser?.name || 'Alex Morgan',
+      userId: currentUser?.id || 'system',
+      userName: currentUser?.name || 'System',
       timestamp: new Date().toISOString(),
     };
     setLogs(prev => [newLog, ...prev]);
@@ -709,7 +709,7 @@ export const InventoryProvider = ({ children }) => {
       }
       setIsAuthenticated(true);
       addToast(`Account created for ${data.user?.name || name}`, 'success');
-      logActivity('User Register', `Registered user ${name} (${email}) with plan ${planId}`);
+      logActivity('User Register', `Registered user ${name} (${email}) with plan ${planId}`, data.user || { name });
       hydrateLockRef.current = false;
       lastHydrateAtRef.current = 0;
       await fetchInitialData(true);
