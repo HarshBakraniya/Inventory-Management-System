@@ -310,6 +310,7 @@ const defaultBlankCompanyProfile = {
 
 export const InventoryProvider = ({ children }) => {
   const [companyProfile, setCompanyProfile] = useState(defaultBlankCompanyProfile);
+  const [companyProfileLoaded, setCompanyProfileLoaded] = useState(false);
   const [products, setProducts] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -373,6 +374,7 @@ export const InventoryProvider = ({ children }) => {
 
   const logout = useCallback(async (isSuspended = false, suppressToast = false) => {
     const token = localStorage.getItem('ims-token');
+    if (!token && !isSuspended) return;
     const userSnapshot = currentUserRef.current;
     if (token && !isSuspended) {
       try {
@@ -413,6 +415,7 @@ export const InventoryProvider = ({ children }) => {
     localStorage.removeItem('ims-warehouses');
     localStorage.removeItem('ims-invoices');
     localStorage.removeItem('ims-proforma-invoices');
+    sessionStorage.removeItem('profileReminderDismissed');
     if (!suppressToast) {
       if (isSuspended) {
         addToast('Your organization account has been suspended by system administrator. Access revoked.', 'error');
@@ -436,7 +439,13 @@ export const InventoryProvider = ({ children }) => {
         cache: 'no-store',
       });
       if (res.status === 403) {
-        logoutRef.current?.(true);
+        const data = await res.json().catch(() => ({}));
+        const activeToken = localStorage.getItem('ims-token');
+
+        if (data.suspended === true && activeToken === token) {
+          logoutRef.current?.(true);
+        }
+
         return;
       }
       if (res.ok) {
@@ -450,6 +459,17 @@ export const InventoryProvider = ({ children }) => {
 
   useEffect(() => {
     fetchCompanyProfileRef.current = fetchCompanyProfile;
+  }, [fetchCompanyProfile]);
+
+  // load company data
+  const loadCompanyProfile = useCallback(async () => {
+    setCompanyProfileLoaded(false);
+
+    try {
+      await fetchCompanyProfile();
+    } finally {
+      setCompanyProfileLoaded(true);
+    }
   }, [fetchCompanyProfile]);
 
   // Hydrate all data from backend API (ONCE per session — no SSE)
@@ -487,7 +507,13 @@ export const InventoryProvider = ({ children }) => {
       try {
         const res = await fetch('/api/auth/me', { headers, cache: 'no-store' });
         if (res.status === 403) {
-          logoutRef.current?.(true);
+          const data = await res.json().catch(() => ({}));
+          const activeToken = localStorage.getItem('ims-token');
+
+          if (data.suspended === true && activeToken === token) {
+            logoutRef.current?.(true);
+          }
+
           return;
         }
         if (res.status === 401) {
@@ -2200,6 +2226,7 @@ export const InventoryProvider = ({ children }) => {
         logs,
         toasts,
         companyProfile,
+        companyProfileLoaded,
         invoices,
         proformaInvoices,
         dbStatus,

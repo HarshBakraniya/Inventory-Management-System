@@ -21,7 +21,7 @@ function formatRelativeTime(val) {
 }
 
 export const UsersPage = () => {
-  const { users, logs, companyProfile, addUser, addToast } = useInventory();
+  const { users, logs, companyProfile, addUser, addToast, currentUser } = useInventory();
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal State
@@ -116,14 +116,14 @@ export const UsersPage = () => {
           </p>
         </div>
 
-        { role == "Admin" && <button
+        { currentUser?.role === 'Admin' ? <button
           id="btn-add-user"
           onClick={handleOpenModal}
           className="flex items-center gap-2 px-4 py-2.5 bg-[#76B900] hover:bg-[#68a300] text-black rounded-xl font-bold text-xs shadow-lg shadow-[#76B900]/20 transition transform active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Add Team Member</span>
-        </button> }
+        </button> : null }
       </div>
 
       {/* User Management Section */}
@@ -279,6 +279,7 @@ export const UsersPage = () => {
                     <option value="Finance">Finance</option>
                   </select>
                 </div>
+
                 <div>
                   <label className="block text-theme-muted mb-1 font-semibold">Role</label>
                   <select
@@ -292,6 +293,7 @@ export const UsersPage = () => {
                     <option value="Viewer">Viewer</option>
                   </select>
                 </div> 
+
                 <div>
                   <label className="block text-theme-muted mb-1 font-semibold">Temporary Password</label>
                   <input

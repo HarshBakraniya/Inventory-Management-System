@@ -66,7 +66,7 @@ export const Navbar = ({ activeTab, setActiveTab, onGoHome }) => {
         </button>
 
         <button
-          onClick={logout}
+          onClick={() => logout()}
           title="Sign Out"
           className="p-2 rounded-lg border border-theme bg-theme-surface hover:bg-red-500/10 text-theme-muted hover:text-red-400 transition flex items-center justify-center"
         >

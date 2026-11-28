@@ -63,7 +63,7 @@ export const SettingsPage = () => {
   );
   const [defaultVatRate, setDefaultVatRate] = useState(companyProfile.defaultVatRate || 20);
   const [defaultSalesTaxRate, setDefaultSalesTaxRate] = useState(companyProfile.defaultSalesTaxRate || 8);
-  const [compState, setCompState] = useState(companyProfile.state || 'Gujarat');
+  const [compState, setCompState] = useState(companyProfile.state || '');
 
   // Document Defaults State
   const [defaultTermsOfDelivery, setDefaultTermsOfDelivery] = useState(
@@ -115,7 +115,7 @@ export const SettingsPage = () => {
       setTaxRegistrationNumber(companyProfile.taxRegistrationNumber || companyProfile.gstin || '');
       setDefaultVatRate(companyProfile.defaultVatRate || 20);
       setDefaultSalesTaxRate(companyProfile.defaultSalesTaxRate || 8);
-      setCompState(companyProfile.state || 'Gujarat');
+      setCompState(companyProfile.state || '');
       setDefaultTermsOfDelivery(companyProfile.defaultTermsOfDelivery || 'Door Delivery');
       setDefaultPaymentTerms(companyProfile.defaultPaymentTerms || 'Net 30 Days');
       setTransportationNote(companyProfile.transportationNote || 'Transportation will be extra, as actual.');
@@ -154,8 +154,8 @@ export const SettingsPage = () => {
       taxRegime: 'GST_INDIA',
       currencyCode: 'INR',
       currencySymbol: '₹',
-      gstin,
-      taxRegistrationNumber: gstin,
+      gstin: gstin.trim(),
+      taxRegistrationNumber: (taxRegistrationNumber || gstin).trim(),
       defaultVatRate,
       defaultSalesTaxRate,
       state: compState,
@@ -209,12 +209,18 @@ export const SettingsPage = () => {
         </div>
       )}
 
-      {!companyProfile.businessName?.trim() && (
-        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-4 rounded-2xl flex items-start gap-3 shadow-lg animate-fadeIn">
+      {(!(companyProfile.businessName || '').trim() ||
+        !(companyProfile.address || '').trim() ||
+        !(companyProfile.state || '').trim()) && (
+        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 p-4 rounded-2xl flex items-start gap-3 shadow-lg">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs space-y-1">
-            <div className="font-bold text-sm text-amber-200">Complete your Company Profile before generating invoices</div>
-            <div>Please configure your registered business name, tax registration number, and address so official sales bills, purchase orders, and PDF documents display accurate legal credentials.</div>
+            <div className="font-bold text-sm text-amber-400">Complete your company profile</div>
+            <div>
+              Add business name, address, and state so invoices and PDFs show correct details.
+              <strong className="text-amber-1000"> GSTIN is optional</strong> if your business is not
+              GST-registered — leave it blank. Bank details are optional.
+            </div>
           </div>
         </div>
       )}
@@ -491,10 +497,9 @@ export const SettingsPage = () => {
                     type="text"
                     value={gstin}
                     onChange={e => setGstin(e.target.value.toUpperCase())}
-                    placeholder="24AAAAA0000A1Z5"
+                    placeholder="24AAAAA0000A1Z5(Optional — leave blank if not GST registered)"
                     maxLength={15}
                     className="w-full bg-theme-surface border border-theme rounded-xl p-2.5 font-mono text-theme-primary focus:outline-none focus:border-[#76B900]"
-                    required
                   />
                   <p className="text-[10px] text-theme-muted mt-1">First 2 digits represent your state code.</p>
                 </div>
@@ -508,6 +513,7 @@ export const SettingsPage = () => {
                     onChange={e => setCompState(e.target.value)}
                     className="w-full bg-theme-surface border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
                   >
+                    <option value="">Select state</option>
                     {INDIAN_STATES.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}

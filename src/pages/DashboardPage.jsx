@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { formatCurrency } from '../utils/formatCurrency';
 import {
@@ -32,7 +32,7 @@ import {
   Legend,
 } from 'recharts';
 
-export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {} }) => {
+export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setActiveTab }) => {
   const {
     products,
     warehouses,
@@ -42,6 +42,7 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {} }) => {
     invoices,
     suppliers,
     companyProfile,
+    companyProfileLoaded,
     addPurchaseOrder,
     addToast,
   } = useInventory();
@@ -49,6 +50,45 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {} }) => {
   const currCode = companyProfile.currencyCode || 'INR';
   const currSym = companyProfile.currencySymbol || '₹';
   const canAutoReorder = companyProfile?.plan?.entitlements?.autoPurchaseOrders ?? true;
+
+  // profile missing values
+
+  const profileMissing = [];
+  if (!(companyProfile?.businessName || '').trim()) profileMissing.push('business name');
+  if (!(companyProfile?.address || '').trim()) profileMissing.push('address');
+  if (!(companyProfile?.state || '').trim()) profileMissing.push('state');
+  if (!(companyProfile?.gstin || '').trim()) {
+    profileMissing.push('GSTIN (optional)');
+  }
+
+  const needsProfile = profileMissing.length > 0;
+  const [showProfileReminder, setShowProfileReminder] = useState(false);
+
+  useEffect(() => {
+    // Wait until company profile has finished loading
+    if (!companyProfileLoaded) {
+      setShowProfileReminder(false);
+      return;
+    }
+
+    const reminderDismissed = sessionStorage.getItem('profileReminderDismissed');
+
+    if (!needsProfile || reminderDismissed) {
+      setShowProfileReminder(false);
+      return;
+    }
+
+    setShowProfileReminder(true);
+
+    const timer = setTimeout(() => {
+      setShowProfileReminder(false);
+      sessionStorage.setItem('profileReminderDismissed', 'true');
+    }, 30000);
+
+    return () => clearTimeout(timer);
+
+    }, [companyProfileLoaded,needsProfile,companyProfile?.businessName,companyProfile?.address,companyProfile?.state,companyProfile?.gstin] 
+  );
 
   // Filter active products
   const activeProducts = products.filter(p => p.isActive !== false);
@@ -187,6 +227,21 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {} }) => {
 
   return (
     <div className="p-6 space-y-6 bg-theme-bg min-h-[calc(100vh-57px)] text-theme-primary transition-colors">
+      { companyProfileLoaded && showProfileReminder && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-theme-primary">
+          <strong>Complete your company profile.</strong>
+          {' '}Missing: {profileMissing.join(', ')}.
+          GSTIN is optional if you are not GST-registered. Update under{' '}
+          <span className="font-semibold text-[#76B900]">
+            <button
+              onClick={() => setActiveTab('settings')}
+              className="font-semibold text-[#76B900] hover:underline cursor-pointer"
+                    >
+              Settings
+            </button>
+          </span>.
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

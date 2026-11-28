@@ -99,7 +99,7 @@ const AuthenticatedApp = () => {
           <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
         </div>
         <main className="flex-1 overflow-y-auto overflow-x-hidden bg-theme-bg">
-          {activeTab === 'dashboard' && <DashboardPage />}
+          {activeTab === 'dashboard' && <DashboardPage setActiveTab={setActiveTab} />}
           {activeTab === 'inventory' && <InventoryPage />}
           {activeTab === 'warehouses' && <WarehousesPage />}
 
