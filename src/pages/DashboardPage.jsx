@@ -51,13 +51,26 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setAct
   const currSym = companyProfile.currencySymbol || '₹';
   const canAutoReorder = companyProfile?.plan?.entitlements?.autoPurchaseOrders ?? true;
 
-  // profile missing values
-
+   // profile missing values
   const profileMissing = [];
-  if (!(companyProfile?.businessName || '').trim()) profileMissing.push('business name');
-  if (!(companyProfile?.address || '').trim()) profileMissing.push('address');
-  if (!(companyProfile?.state || '').trim()) profileMissing.push('state');
-  if (!(companyProfile?.gstin || '').trim()) {
+  const businessName = (companyProfile?.businessName || '').trim();
+  const address = (companyProfile?.address || '').trim();
+  const state = (companyProfile?.state || '').trim();
+  const gstin = (companyProfile?.gstin || '').trim();
+
+  if (!businessName) {
+    profileMissing.push('business name');
+  }
+
+  if (!address || address.toLowerCase() === 'select') {
+    profileMissing.push('address');
+  }
+
+  if (!state || state.toLowerCase() === 'select') {
+    profileMissing.push('state');
+  }
+
+  if (!gstin) {
     profileMissing.push('GSTIN (optional)');
   }
 

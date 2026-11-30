@@ -18,6 +18,7 @@ export const InventoryPage = () => {
   const {
     products,
     warehouses,
+    suppliers,
     adjustStock,
     transferStock,
     addProduct,
@@ -57,6 +58,7 @@ export const InventoryPage = () => {
   const [prodSku, setProdSku] = useState('');
   const [prodName, setProdName] = useState('');
   const [prodCategory, setProdCategory] = useState('');
+  const [prodSupplierId, setProdSupplierId] = useState('');
   const [isNewCategory, setIsNewCategory] = useState(false);
   const [customCategory, setCustomCategory] = useState('');
   const [prodUnit, setProdUnit] = useState('pcs');
@@ -179,6 +181,7 @@ export const InventoryPage = () => {
       setProdHsn(prod.hsnCode || '');
       setProdGstRate(Number(prod.gstRate ?? 18));
       setProdUnit(prod.unit || 'pcs');
+      setProdSupplierId(prod.supplierId || '');
 
       if (existingCategories.includes(prod.category)) {
         setProdCategory(prod.category);
@@ -199,7 +202,9 @@ export const InventoryPage = () => {
       setProdName('');
       const activeWhs = warehouses.filter(w => w.isActive !== false);
       setProdWhId(activeWhs[0]?.id || (warehouses[0]?.id || ''));
-      setProdStock('');
+      setProdStock('0');
+      const activeSuppliers = (suppliers || []).filter(s => s.isActive !== false);
+      setProdSupplierId(activeSuppliers[0]?.id || '');
       setProdMinStock('');
       setProdUnitPrice('');
       setProdHsn(''); // Force explicit entry
@@ -223,12 +228,12 @@ export const InventoryPage = () => {
       addToast('HSN/SAC Code is required for tax and invoicing compliance.', 'error');
       return;
     }
-    if (prodStock === '' || isNaN(Number(prodStock)) || Number(prodStock) < 0) {
-      addToast('Please enter a valid current stock quantity.', 'error');
+    if (!prodSupplierId) {
+      addToast('Please select a supplier for this product.', 'error');
       return;
     }
 
-    const stockValue = Number(prodStock) || 0;
+    const stockValue = editingProduct ? (Number(prodStock) || 0) : 0;
     const minStockValue = prodMinStock === '' ? 0 : (Number(prodMinStock) || 0);
     const unitPriceValue = prodUnitPrice === '' ? 0 : (Number(prodUnitPrice) || 0);
     const gstRateValue = Number(prodGstRate) || 0;
@@ -805,6 +810,7 @@ export const InventoryPage = () => {
                     onChange={e => setProdSku(e.target.value)}
                     className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900] font-mono"
                     required
+                    readOnly
                   />
                 </div>
                 <div>
@@ -879,6 +885,30 @@ export const InventoryPage = () => {
                 </div>
               </div>
 
+              {/*suppliers*/}
+              <div>
+                <label className="block text-theme-muted mb-1 font-semibold flex justify-between">
+                  <span>Supplier</span>
+                  <span className="text-red-400 font-normal">*Required</span>
+                </label>
+                <select
+                  value={prodSupplierId}
+                  onChange={e => setProdSupplierId(e.target.value)}
+                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
+                  required
+                >
+                  <option value="">-- Select supplier --</option>
+                  {(suppliers || []).filter(s => s.isActive !== false || s.id === prodSupplierId).map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.code ? `${s.code} · ` : ''}{s.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-theme-muted mt-1">
+                  Stock increases only when a PO from this supplier is marked Received.
+                </p>
+              </div>
+
               {/* HSN/SAC Code and GST Rate */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -914,53 +944,25 @@ export const InventoryPage = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-theme-muted mb-1 font-semibold">Current Stock</label>
-                  {(() => {
-                    const wh = warehouses.find(w => w.id === prodWhId);
-                    const whCap = wh ? (Number(wh.capacity) || 0) : 0;
-                    const editingId = editingProduct ? (editingProduct.id || null) : null;
-                    const others = wh
-                      ? products
-                          .filter(p => p.warehouseId === prodWhId && (editingId === null || p.id !== editingId))
-                          .reduce((sum, p) => sum + (Number(p.currentStock) || 0), 0)
-                      : 0;
-                    const remaining = whCap ? Math.max(0, whCap - others) : 0;
-                    const stockVal = prodStock === '' ? 0 : Number(prodStock || 0);
-                    const wouldExceed = whCap > 0 && stockVal > remaining;
+              <div>
+                <label className="block text-theme-muted mb-1 font-semibold">Current Stock</label>
+                {editingProduct ? (
+                  <input
+                    type="text"
+                    value={`${prodStock} (via PO Received / SO — not edited here)`}
+                    readOnly
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-muted cursor-not-allowed"
+                  />
+                ) : (
+                  <div className="w-full bg-theme-bg border border-dashed border-theme rounded-xl p-2.5 text-theme-muted text-xs">
+                    Starts at <strong className="text-theme-primary">0</strong>.
+                    Increases when <strong>PO → Received</strong>, decreases on <strong>Sales Order</strong>.
+                  </div>
+                )}
+              </div>
 
-                    return (
-                      <>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          placeholder="0"
-                          value={prodStock}
-                          onFocus={e => e.target.select()}
-                          onChange={e => {
-                            let v = e.target.value;
-                            v = v.replace(/^0+(?=\d)/, '');
-                            setProdStock(v === '' ? '' : v);
-                          }}
-                          className={`w-full bg-theme-bg border rounded-xl p-2.5 text-theme-primary focus:outline-none transition ${
-                            wouldExceed
-                              ? 'border-rose-500 focus:border-rose-500'
-                              : 'border-theme focus:border-[#76B900]'
-                          }`}
-                          required
-                        />
-                        {prodWhId && wh && whCap > 0 && (
-                          <p className={`text-[11px] mt-1 ${wouldExceed ? 'text-rose-400 font-semibold' : 'text-theme-muted'}`}>
-                            {wouldExceed
-                              ? `Exceeds available capacity — only ${remaining.toLocaleString()} units free in ${wh.name}.`
-                              : `${remaining.toLocaleString()} units available in ${wh.name}.`}
-                          </p>
-                        )}
-                      </>
-                    );
-                  })()}
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            
                 <div>
                   <label className="block text-theme-muted mb-1 font-semibold">Unit of Measure</label>
                   <select

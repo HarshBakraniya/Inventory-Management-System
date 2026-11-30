@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React,{ useState, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { Truck, Users, Plus, Star, Search, Eye, EyeOff, Edit, MapPin, AlertTriangle, CreditCard } from 'lucide-react';
 
@@ -41,6 +41,19 @@ const INDIAN_STATES = [
   'Puducherry',
 ];
 
+function nextPartyCode(prefix, list, codeKey = 'code') {
+  const taken = new Set(
+    (list || []).map((x) => String(x[codeKey] || x.id || '').toUpperCase())
+  );
+  let n = (list || []).length + 1;
+  for (let i = 0; i < 10000; i++) {
+    const code = `${prefix}-${String(n).padStart(4, '0')}`;
+    if (!taken.has(code.toUpperCase())) return code;
+    n += 1;
+  }
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
+}
+
 const isGstinValid = (val) => {
   if (!val) return true;
   return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val.trim().toUpperCase());
@@ -66,6 +79,8 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const [activeSubTab, setActiveSubTab] = useState(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [showInactive, setShowInactive] = useState(false);
+  const [supCode, setSupCode] = useState('');
+  const [custCode, setCustCode] = useState('');
 
   useEffect(() => {
     setActiveSubTab(initialTab);
@@ -81,7 +96,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const [supPhone, setSupPhone] = useState('');
   const [supAddress, setSupAddress] = useState('');
   const [supCountry, setSupCountry] = useState('India');
-  const [supState, setSupState] = useState('Gujarat');
+  const [supState, setSupState] = useState('');
   const [supGstin, setSupGstin] = useState('');
   const [supTaxId, setSupTaxId] = useState('');
   const [supBankName, setSupBankName] = useState('');
@@ -98,20 +113,21 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const [custPhone, setCustPhone] = useState('');
   const [custAddress, setCustAddress] = useState('');
   const [custCountry, setCustCountry] = useState('India');
-  const [custState, setCustState] = useState('Gujarat');
+  const [custState, setCustState] = useState('');
   const [custGstin, setCustGstin] = useState('');
   const [custTaxId, setCustTaxId] = useState('');
 
   const openAddSupplier = () => {
     setEditingSupplier(null);
     setSupName('');
+    setSupCode(nextPartyCode('SUP', suppliers));
     setSupType('Manufacturer');
     setSupContact('');
     setSupEmail('');
     setSupPhone('');
     setSupAddress('');
     setSupCountry('India');
-    setSupState('Gujarat');
+    setSupState('');
     setSupGstin('');
     setSupTaxId('');
     setSupBankName('');
@@ -123,13 +139,14 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const openEditSupplier = (sup) => {
     setEditingSupplier(sup);
     setSupName(sup.name);
+    setSupCode(sup.code || sup.id || '');
     setSupType(sup.supplierType || 'Manufacturer');
     setSupContact(sup.contactPerson || '');
     setSupEmail(sup.email || '');
     setSupPhone(sup.phone || '');
     setSupAddress(sup.address || '');
     setSupCountry('India');
-    setSupState(sup.state || 'Gujarat');
+    setSupState(sup.state || '');
     setSupGstin(sup.gstin || '');
     setSupTaxId(sup.taxId || '');
     setSupBankName(sup.bankName || '');
@@ -141,13 +158,14 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const openAddCustomer = () => {
     setEditingCustomer(null);
     setCustName('');
+    setCustCode(nextPartyCode('CUST', customers));
     setCustType('Regular / Account Customer');
     setCustContact('');
     setCustEmail('');
     setCustPhone('');
     setCustAddress('');
     setCustCountry('India');
-    setCustState('Gujarat');
+    setCustState('');
     setCustGstin('');
     setCustTaxId('');
     setIsCustomerModalOpen(true);
@@ -156,13 +174,14 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
   const openEditCustomer = (cust) => {
     setEditingCustomer(cust);
     setCustName(cust.name);
+    setCustCode(cust.code || cust.id || '');
     setCustType(cust.customerType || 'Regular / Account Customer');
     setCustContact(cust.contactPerson || '');
     setCustEmail(cust.email || '');
     setCustPhone(cust.phone || '');
     setCustAddress(cust.address || '');
     setCustCountry('India');
-    setCustState(cust.state || 'Gujarat');
+    setCustState(cust.state || '');
     setCustGstin(cust.gstin || '');
     setCustTaxId(cust.taxId || '');
     setIsCustomerModalOpen(true);
@@ -193,22 +212,29 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
         return;
       }
     }
+    let code = (supCode || '').trim() || nextPartyCode('SUP', suppliers);
+    const taken = suppliers.some(
+      (s) => (s.code || s.id || '').toUpperCase() === code.toUpperCase() && s.id !== editingSupplier?.id
+    );
+    if (taken) {
+      code = nextPartyCode('SUP', suppliers);
+      setSupCode(code);
+    }
 
     const supplierPayload = {
       name: supName.trim(),
-      supplierType: supType,
+      code,
       contactPerson: supContact.trim() || undefined,
       email: supEmail.trim() || undefined,
       phone: supPhone.trim() || undefined,
       address: supAddress.trim() || undefined,
-      country: supCountry,
-      state: supState.trim() || (supCountry === 'India' ? 'Gujarat' : ''),
-      gstin: supCountry === 'India' ? (supGstin.trim().toUpperCase() || undefined) : undefined,
-      taxId: supCountry !== 'India' ? (supTaxId.trim() || undefined) : undefined,
-      bankName: isBankApplicable ? (supBankName.trim() || undefined) : undefined,
-      bankAccountNumber: isBankApplicable ? (supBankAccountNumber.trim() || undefined) : undefined,
-      bankIfsc: isBankApplicable ? (supBankIfsc.trim().toUpperCase() || undefined) : undefined,
-      rating: editingSupplier?.rating ?? 95,
+      country: supCountry || 'India',
+      state: supState.trim() || undefined,
+      gstin: supGstin.trim().toUpperCase() || undefined,
+      taxId: supTaxId.trim() || undefined,
+      bankName: supBankName.trim() || undefined,
+      bankAccountNumber: supBankAccountNumber.trim() || undefined,
+      bankIfsc: supBankIfsc.trim().toUpperCase() || undefined,
       isActive: editingSupplier?.isActive ?? true,
     };
 
@@ -237,15 +263,25 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
       }
     }
 
+    let code = (custCode || '').trim() || nextPartyCode('CUST', customers);
+    const taken = customers.some(
+      (c) => (c.code || c.id || '').toUpperCase() === code.toUpperCase() && c.id !== editingCustomer?.id
+    );
+    if (taken) {
+      code = nextPartyCode('CUST', customers);
+      setCustCode(code);
+    }
+
     const customerPayload = {
       name: custName.trim(),
+      code,
       customerType: custType,
       contactPerson: custContact.trim() || undefined,
       email: custEmail.trim() || undefined,
       phone: custPhone.trim() || undefined,
       address: custAddress.trim() || undefined,
-      country: custCountry,
-      state: custState.trim() || (custCountry === 'India' ? 'Gujarat' : ''),
+      country: custCountry || 'India',
+      state: custState.trim() || undefined,
       gstin: custCountry === 'India' ? (custGstin.trim().toUpperCase() || undefined) : undefined,
       taxId: custCountry !== 'India' ? (custTaxId.trim() || undefined) : undefined,
       totalOrders: editingCustomer?.totalOrders ?? 0,
@@ -264,6 +300,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
 
   const filteredSuppliers = suppliers.filter(s => {
     if (!showInactive && s.isActive === false) return false;
+    if (showInactive && s.isActive !== false) return false;
     const term = searchTerm.toLowerCase();
     return (
       s.name.toLowerCase().includes(term) ||
@@ -278,6 +315,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
 
   const filteredCustomers = customers.filter(c => {
     if (!showInactive && c.isActive === false) return false;
+    if (showInactive && c.isActive !== false) return false;
     const term = searchTerm.toLowerCase();
     return (
       c.name.toLowerCase().includes(term) ||
@@ -383,11 +421,11 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-theme-bg/60 border-b border-theme text-theme-muted text-[11px] font-bold uppercase tracking-wider">
+                  <th className="py-3.5 px-4">Supplier ID</th>
                   <th className="py-3.5 px-4">Supplier & Address</th>
                   <th className="py-3.5 px-4">Tax ID / Location</th>
                   <th className="py-3.5 px-4">Contact Person</th>
                   <th className="py-3.5 px-4">Email & Phone</th>
-                  <th className="py-3.5 px-4">Performance Rating</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
@@ -412,6 +450,9 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
 
                     return (
                       <tr key={sup.id} className="hover:bg-theme-surface-hover transition">
+                        <td className="py-3 px-4 font-mono font-bold text-[#76B900] whitespace-nowrap">
+                          {sup.code || sup.id}
+                        </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-theme-primary">{sup.name}</span>
@@ -462,13 +503,6 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                           <div className="text-[10px] font-mono">{sup.phone || ''}</div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5 font-bold text-emerald-400">
-                            <Star className="w-3.5 h-3.5 fill-emerald-400 text-emerald-400" />
-                            <span>{computedRating}% Score</span>
-                            <span className="text-[10px] text-theme-muted font-normal">({supPOs.length} POs)</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
                           {sup.isActive !== false ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
                               Active
@@ -517,6 +551,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-theme-bg/60 border-b border-theme text-theme-muted text-[11px] font-bold uppercase tracking-wider">
+                  <th className="py-3.5 px-4">Customer ID</th>
                   <th className="py-3.5 px-4">Customer & Address</th>
                   <th className="py-3.5 px-4">Tax ID / Location</th>
                   <th className="py-3.5 px-4">Contact</th>
@@ -540,6 +575,9 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
 
                     return (
                       <tr key={cust.id} className="hover:bg-theme-surface-hover transition">
+                        <td className="py-3 px-4 font-mono font-bold text-[#76B900] whitespace-nowrap">
+                          {cust.code || cust.id}
+                        </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-theme-primary">{cust.name}</span>
@@ -659,20 +697,13 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                 </div>
 
                 <div>
-                  <label className="block text-theme-muted mb-1 font-semibold">
-                    Vendor Type
-                  </label>
-                  <select
-                    value={supType}
-                    onChange={e => setSupType(e.target.value)}
-                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                  >
-                    {SUPPLIER_TYPES.map(t => (
-                      <option key={t} value={t} className="bg-theme-surface text-theme-primary">
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-theme-muted mb-1 font-semibold">Supplier ID</label>
+                    <input
+                      type="text"
+                      value={supCode}
+                      readOnly
+                      className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 font-mono text-theme-primary"
+                    />      
                 </div>
               </div>
 
@@ -747,11 +778,20 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
               {/* Country & State / Region */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-theme-muted mb-1 font-semibold">Country</label>
-                  <div className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary flex items-center justify-between font-medium">
-                    <span>India</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#76B900]/15 text-[#76B900] border border-[#76B900]/30">India Only</span>
-                  </div>
+                  <label className="block text-theme-muted mb-1 font-semibold">
+                    Vendor Type
+                  </label>
+                  <select
+                    value={supType}
+                    onChange={e => setSupType(e.target.value)}
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
+                  >
+                    {SUPPLIER_TYPES.map(t => (
+                      <option key={t} value={t} className="bg-theme-surface text-theme-primary">
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -761,6 +801,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                     onChange={e => setSupState(e.target.value)}
                     className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
                   >
+                    <option value="unregistered">Select state</option>
                     {INDIAN_STATES.map(s => (
                       <option key={s} value={s} className="bg-theme-surface text-theme-primary">
                         {s}
@@ -900,20 +941,13 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                 </div>
 
                 <div>
-                  <label className="block text-theme-muted mb-1 font-semibold">
-                    Customer Type
-                  </label>
-                  <select
-                    value={custType}
-                    onChange={e => setCustType(e.target.value)}
-                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                  >
-                    {CUSTOMER_TYPES.map(t => (
-                      <option key={t} value={t} className="bg-theme-surface text-theme-primary">
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-theme-muted mb-1 font-semibold">Customer ID</label>
+                    <input
+                      type="text"
+                      value={custCode}
+                      readOnly
+                      className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 font-mono text-theme-primary"
+                    />
                 </div>
               </div>
 
@@ -985,14 +1019,23 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                 />
               </div>
 
-              {/* Country & State / Region */}
+              {/* Customer type & State / Region */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-theme-muted mb-1 font-semibold">Country</label>
-                  <div className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary flex items-center justify-between font-medium">
-                    <span>India</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#76B900]/15 text-[#76B900] border border-[#76B900]/30">India Only</span>
-                  </div>
+                  <label className="block text-theme-muted mb-1 font-semibold">
+                    Customer Type
+                  </label>
+                  <select
+                    value={custType}
+                    onChange={e => setCustType(e.target.value)}
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
+                  >
+                    {CUSTOMER_TYPES.map(t => (
+                      <option key={t} value={t} className="bg-theme-surface text-theme-primary">
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -1002,6 +1045,7 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                     onChange={e => setCustState(e.target.value)}
                     className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
                   >
+                    <option value="unregistered">Select state</option>
                     {INDIAN_STATES.map(s => (
                       <option key={s} value={s} className="bg-theme-surface text-theme-primary">
                         {s}

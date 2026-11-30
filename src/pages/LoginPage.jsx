@@ -7,8 +7,8 @@ export const LoginPage = ({ onSwitchToRegister, onGoToLanding }) => {
   const { login } = useInventory();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('alex.morgan@company.com');
-  const [password, setPassword] = useState('Password@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [forgotMessage, setForgotMessage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -34,6 +34,11 @@ export const LoginPage = ({ onSwitchToRegister, onGoToLanding }) => {
       }
     }
   };
+
+  function handleAutoFill() {
+    setEmail('alex.morgan@company.com');
+    setPassword('Password@123');
+  }
 
   return (
     <div className="min-h-screen bg-theme-bg text-theme-primary flex items-center justify-center p-4 selection:bg-[#76B900] selection:text-black transition-colors relative">
@@ -120,8 +125,13 @@ export const LoginPage = ({ onSwitchToRegister, onGoToLanding }) => {
 
         {/* Demo Preset Hints */}
         <div className="p-3 bg-theme-bg border border-theme rounded-xl text-[11px] text-theme-muted space-y-1">
-          <div className="font-bold text-theme-primary flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#76B900]" /> Demo Credentials:
+          <div className="font-bold text-theme-primary flex items-center gap-1 justify-between">
+            <div className="flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#76B900]" /> Demo Credentials:
+            </div>
+            <button id="fill-demo-btn" onClick={() => handleAutoFill()} type="button" class="text-[11px] font-bold text-[var(--primary-text)] hover:underline">
+              Auto-fill Credentials
+            </button>
           </div>
           <div className="font-mono">Email: alex.morgan@company.com</div>
           <div className="font-mono">Password: Password@123</div>

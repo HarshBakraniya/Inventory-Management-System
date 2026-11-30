@@ -541,6 +541,7 @@ export const InventoryProvider = ({ children }) => {
         }
       } catch (_) {}
 
+      await loadCompanyProfile();
       await fetchCompanyProfileRef.current?.();
 
       const load = async (url, setter) => {
@@ -570,7 +571,7 @@ export const InventoryProvider = ({ children }) => {
     } finally {
       hydrateLockRef.current = true;
     }
-  }, []);
+  }, [loadCompanyProfile]);
 
   // Mount once: load data. No EventSource / SSE.
   useEffect(() => {

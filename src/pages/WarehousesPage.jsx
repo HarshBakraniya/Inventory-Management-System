@@ -121,7 +121,12 @@ export const WarehousesPage = () => {
   };
 
   const handleReactivate = (wh) => {
+    if (isWarehouseLimitReached) {
+        addToast(`Plan warehouse limit reached (${maxWarehouses}). Upgrade to Business or Enterprise to add more fulfillment hubs.`);
+        return;
+    } else {
     updateWarehouse(wh.id, { isActive: true });
+    }
   };
 
   // Helper calculations
@@ -138,6 +143,7 @@ export const WarehousesPage = () => {
   // Filtered warehouses
   const filteredWarehouses = warehouses.filter(wh => {
     if (!showInactive && wh.isActive === false) return false;
+    if (showInactive && wh.isActive !== false) return false;
     const term = searchTerm.toLowerCase();
     return (
       wh.name.toLowerCase().includes(term) ||

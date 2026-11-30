@@ -211,7 +211,9 @@ export const SettingsPage = () => {
 
       {(!(companyProfile.businessName || '').trim() ||
         !(companyProfile.address || '').trim() ||
-        !(companyProfile.state || '').trim()) && (
+        !(companyProfile.state || '').trim() ||
+        (companyProfile.state || '').trim().toLowerCase() === 'select'
+        ) && (
         <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 p-4 rounded-2xl flex items-start gap-3 shadow-lg">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs space-y-1">
@@ -513,7 +515,7 @@ export const SettingsPage = () => {
                     onChange={e => setCompState(e.target.value)}
                     className="w-full bg-theme-surface border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
                   >
-                    <option value="">Select state</option>
+                    <option value="select" name="unregistered">Select state</option>
                     {INDIAN_STATES.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
