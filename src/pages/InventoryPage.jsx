@@ -3,7 +3,6 @@ import { useInventory } from '../context/InventoryContext';
 import { formatCurrency } from '../utils/formatCurrency';
 import {
   Plus,
-  SlidersHorizontal,
   ArrowLeftRight,
   Search,
   AlertTriangle,
@@ -19,7 +18,6 @@ export const InventoryPage = () => {
     products,
     warehouses,
     suppliers,
-    adjustStock,
     transferStock,
     addProduct,
     updateProduct,
@@ -36,13 +34,6 @@ export const InventoryPage = () => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedWarehouse, setSelectedWarehouse] = useState('All');
   const [showInactive, setShowInactive] = useState(false);
-
-  // Adjust Stock Modal State
-  const [isAdjustOpen, setIsAdjustOpen] = useState(false);
-  const [adjustProductId, setAdjustProductId] = useState('');
-  const [adjustType, setAdjustType] = useState('Stock In');
-  const [adjustDelta, setAdjustDelta] = useState('');
-  const [adjustNotes, setAdjustNotes] = useState('');
 
   // Transfer Stock Modal State
   const [isTransferOpen, setIsTransferOpen] = useState(false);
@@ -85,46 +76,29 @@ export const InventoryPage = () => {
     return matchesSearch && matchesCategory && matchesWarehouse;
   });
 
-  // Open Adjust Modal
-  const handleOpenAdjust = (product) => {
-    const target = product || products[0];
-    if (!target) return;
-    setAdjustProductId(target.id);
-    setAdjustType('Stock In');
-    setAdjustDelta('');
-    setAdjustNotes('');
-    setIsAdjustOpen(true);
-  };
-
-  const handleSubmitAdjust = (e) => {
-    e.preventDefault();
-    if (adjustDelta === '' || isNaN(Number(adjustDelta))) {
-      addToast('Please enter a valid adjustment quantity.', 'error');
-      return;
-    }
-    if (!adjustNotes.trim()) {
-      addToast('Mandatory justification note required for audited stock adjustments.', 'error');
-      return;
-    }
-    adjustStock(adjustProductId, Number(adjustDelta), adjustType, adjustNotes);
-    setIsAdjustOpen(false);
-  };
-
   // Open Transfer Modal
   const handleOpenTransfer = (product) => {
     const target = product || products[0];
     if (!target) return;
     const activeWhs = warehouses.filter(w => w.isActive !== false);
     setTransferProductId(target.id);
-    setTransferFromWh(target.warehouseId || activeWhs[0]?.id || 'wh-1');
-    setTransferToWh(activeWhs.find(w => w.id !== target.warehouseId)?.id || activeWhs[1]?.id || activeWhs[0]?.id || 'wh-2');
-    setTransferQty('1');
+    setTransferFromWh(target.warehouseId || activeWhs[0]?.id || '');
+    setTransferToWh(activeWhs.find(w => w.id !== target.warehouseId)?.id || '');
+    setTransferQty(String(target.currentStock ?? 0)); // informational
     setTransferNotes('');
     setIsTransferOpen(true);
   };
 
   const handleSubmitTransfer = (e) => {
     e.preventDefault();
+    if (!transferProductId) {
+      addToast('Select a product to transfer.', 'error');
+      return;
+    }
+    if (!transferFromWh || !transferToWh) {
+      addToast('Select source and destination warehouses.', 'error');
+      return;
+    }
     if (transferFromWh === transferToWh) {
       addToast('Source and destination warehouses must be different.', 'error');
       return;
@@ -133,38 +107,44 @@ export const InventoryPage = () => {
       addToast('Mandatory transfer note required.', 'error');
       return;
     }
-    const transferQuantity = Number(transferQty) || 0;
-    if (transferQty === '' || transferQuantity <= 0) {
-      addToast('Transfer quantity must be greater than zero.', 'error');
+
+    const product = products.find(p => p.id === transferProductId);
+    if (!product) {
+      addToast('Product not found.', 'error');
+      return;
+    }
+    if (product.warehouseId && product.warehouseId !== transferFromWh) {
+      addToast('Product is not in the selected source warehouse.', 'error');
       return;
     }
 
-    const sourceProduct = products.find(p => p.id === transferProductId);
-    const sourceStock = sourceProduct ? (Number(sourceProduct.currentStock) || 0) : 0;
-    if (!sourceProduct || sourceStock < transferQuantity) {
-      addToast(`Insufficient stock in source warehouse to transfer ${transferQuantity.toLocaleString()} units.`, 'error');
+    const stock = Number(product.currentStock) || 0;
+    if (stock <= 0) {
+      addToast('No stock to transfer for this product.', 'error');
       return;
     }
+
+    // This app moves the whole SKU to the destination warehouse
+    const moveQty = stock;
 
     const destWh = warehouses.find(w => w.id === transferToWh);
-    const destWhCap = destWh ? (Number(destWh.capacity) || 0) : 0;
-    if (destWh && destWhCap > 0) {
-      const destWhCurrentStock = products
-        .filter(p => p.warehouseId === transferToWh)
+    const destCap = destWh ? (Number(destWh.capacity) || 0) : 0;
+    if (destWh && destCap > 0) {
+      const destOtherStock = products
+        .filter(p => p.warehouseId === transferToWh && p.id !== product.id)
         .reduce((sum, p) => sum + (Number(p.currentStock) || 0), 0);
-      const prospectiveDestTotal = destWhCurrentStock + transferQuantity;
-
-      if (prospectiveDestTotal > destWhCap) {
-        const remainingDestCapacity = Math.max(0, destWhCap - destWhCurrentStock);
+      const prospective = destOtherStock + moveQty;
+      if (prospective > destCap) {
+        const free = Math.max(0, destCap - destOtherStock);
         addToast(
-          `Cannot transfer: this would put destination warehouse "${destWh.name || 'Warehouse'}" at ${prospectiveDestTotal.toLocaleString()} units, exceeding its ${destWhCap.toLocaleString()}-unit capacity. Only ${remainingDestCapacity.toLocaleString()} units of capacity remain.`,
+          `Cannot transfer: destination "${destWh.name}" would reach ${prospective.toLocaleString()} units (capacity ${destCap.toLocaleString()}). Only ${free.toLocaleString()} units free.`,
           'error'
         );
         return;
       }
     }
 
-    transferStock(transferProductId, transferFromWh, transferToWh, transferQuantity, transferNotes);
+    transferStock(transferProductId, transferFromWh, transferToWh, moveQty, transferNotes.trim());
     setIsTransferOpen(false);
   };
 
@@ -382,13 +362,6 @@ export const InventoryPage = () => {
             <Plus className="w-4 h-4" /> Add Product
           </button>
           <button
-            id="btn-adjust-stock"
-            onClick={() => handleOpenAdjust()}
-            className="px-4 py-2 border border-theme text-theme-primary rounded-xl font-bold text-xs hover:bg-theme-surface-hover transition flex items-center gap-2 bg-theme-surface cursor-pointer"
-          >
-            <SlidersHorizontal className="w-4 h-4 text-[#76B900]" /> Adjust Stock
-          </button>
-          <button
             id="btn-transfer-stock"
             onClick={() => handleOpenTransfer()}
             className="px-4 py-2 border border-theme text-theme-primary rounded-xl font-bold text-xs hover:bg-theme-surface-hover transition flex items-center gap-2 bg-theme-surface cursor-pointer"
@@ -525,12 +498,6 @@ export const InventoryPage = () => {
                       <td className="py-3 px-4 text-right">
                         <div className="flex justify-end gap-1.5">
                           <button
-                            onClick={() => handleOpenAdjust(product)}
-                            className="text-[11px] font-bold px-2 py-1 text-theme-primary bg-theme-bg hover:bg-theme-surface-hover rounded-lg border border-theme cursor-pointer"
-                          >
-                            Adjust
-                          </button>
-                          <button
                             onClick={() => handleOpenTransfer(product)}
                             className="text-[11px] font-bold px-2 py-1 text-theme-primary bg-theme-bg hover:bg-theme-surface-hover rounded-lg border border-theme cursor-pointer"
                           >
@@ -567,94 +534,6 @@ export const InventoryPage = () => {
           </table>
         </div>
       </div>
-
-      {/* Adjust Stock Modal */}
-      {isAdjustOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-center overflow-y-auto py-8 px-4">
-          <div className="bg-theme-surface border border-theme rounded-2xl max-w-md w-full p-6 shadow-2xl relative h-fit my-auto">
-            <h2 className="text-lg font-bold text-theme-primary mb-4">Adjust Stock Level</h2>
-            <form onSubmit={handleSubmitAdjust} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-theme-muted mb-1 font-semibold">Product</label>
-                <select
-                  id="select-adjust-product"
-                  value={adjustProductId}
-                  onChange={e => setAdjustProductId(e.target.value)}
-                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                  required
-                >
-                  {products.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.sku}) — Current: {p.currentStock}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-theme-muted mb-1 font-semibold">Adjustment Type</label>
-                <select
-                  id="select-adjust-type"
-                  value={adjustType}
-                  onChange={e => setAdjustType(e.target.value)}
-                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                >
-                  <option value="Stock In">Stock In (Increase)</option>
-                  <option value="Stock Out">Stock Out (Decrease)</option>
-                  <option value="Stock Adjustment">Stock Adjustment (+/-)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-theme-muted mb-1 font-semibold">Quantity Delta (+ or -)</label>
-                <input
-                  id="input-adjust-delta"
-                  type="number"
-                  placeholder="0"
-                  value={adjustDelta}
-                  onFocus={e => e.target.select()}
-                  onChange={e => {
-                    let v = e.target.value;
-                    v = v.replace(/^(-?)0+(?=\d)/, '$1');
-                    setAdjustDelta(v === '' ? '' : v);
-                  }}
-                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-theme-muted mb-1 font-semibold flex justify-between">
-                  <span>Mandatory Reason / Notes</span>
-                  <span className="text-red-400 font-normal">*Required</span>
-                </label>
-                <textarea
-                  id="input-adjust-notes"
-                  value={adjustNotes}
-                  onChange={e => setAdjustNotes(e.target.value)}
-                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
-                  rows={2}
-                  placeholder="e.g. Audit correction, damaged item batch #902"
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAdjustOpen(false)}
-                  className="px-4 py-2 border border-theme text-theme-muted rounded-xl hover:bg-theme-surface-hover font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  id="btn-submit-adjust"
-                  type="submit"
-                  className="px-4 py-2 bg-[#76B900] text-black font-bold rounded-xl hover:bg-[#8ad100] cursor-pointer"
-                >
-                  Save Adjustment
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Transfer Stock Modal */}
       {isTransferOpen && (

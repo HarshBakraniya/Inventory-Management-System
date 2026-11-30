@@ -1918,6 +1918,18 @@ export const InventoryProvider = ({ children }) => {
       addToast('A reason/note is required for every warehouse transfer', 'error');
       return;
     }
+    if (!fromWarehouseId || !toWarehouseId) {
+      addToast('Select both source and destination warehouses', 'error');
+      return;
+    }
+    if (fromWarehouseId === toWarehouseId) {
+      addToast('Source and destination warehouse must be different', 'error');
+      return;
+    }
+    if (product.warehouseId && product.warehouseId !== fromWarehouseId) {
+      addToast('Product is not stored in the selected source warehouse', 'error');
+      return;
+    }
 
     const destWh = warehouses.find(w => w.id === toWarehouseId);
     if (destWh && destWh.capacity > 0) {
@@ -1935,7 +1947,18 @@ export const InventoryProvider = ({ children }) => {
         return;
       }
     }
-
+    if (destWh && destWh.capacity > 0) {
+      const destOther = products
+        .filter(p => p.warehouseId === toWarehouseId && p.id !== productId)
+        .reduce((sum, p) => sum + (p.currentStock || 0), 0);
+      if (destOther + qty > destWh.capacity) {
+        addToast(
+          `Cannot transfer: exceeds capacity of "${destWh.name}"`,
+          'error'
+        );
+        return;
+      }
+    }
     const prevProducts = [...products];
     setProducts(prev =>
       prev.map(p => (p.id === productId ? { ...p, warehouseId: toWarehouseId } : p))
