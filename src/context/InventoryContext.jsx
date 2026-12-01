@@ -1823,41 +1823,111 @@ export const InventoryProvider = ({ children }) => {
   };
 
   const recordPayment = async (invoiceId, amount) => {
-    if (amount <= 0) return;
-    const prevInvoices = [...invoices];
-    let updatedInvoice = null;
-    setInvoices((prev) =>
-      prev.map((inv) => {
-        if (inv.id === invoiceId) {
-          const newPaid = (inv.amountPaid || 0) + amount;
-          const status = newPaid >= inv.totalAmount ? 'Paid' : 'Partially Paid';
-          updatedInvoice = {
-            ...inv,
-            amountPaid: Math.min(newPaid, inv.totalAmount),
-            status,
-          };
-          return updatedInvoice;
-        }
-        return inv;
-      })
-    );
-    const sym = companyProfile.currencySymbol || '₹';
-    logActivity('Payment Recorded', `Recorded payment of ${formatCurrency(amount, companyProfile.currencyCode, companyProfile.currencySymbol)} for Invoice ID: ${invoiceId}`);
-    addToast(`Recorded payment of ${sym}${amount.toLocaleString()} for invoice`, 'success');
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) {
+      addToast('Invoice not found', 'error');
+      return;
+    }
 
-    if (updatedInvoice) {
-      try {
-        const res = await fetch(`/api/invoices/${invoiceId}`, {
-          method: 'PUT',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(updatedInvoice),
-        });
-        if (!res.ok) throw new Error(`Server responded ${res.status}`);
-      } catch (err) {
-        console.error('Failed to save payment to backend:', err);
-        setInvoices(prevInvoices);
-        addToast('Error: Payment could not be saved to server. Rolled back.', 'error');
+    if (inv.status === 'Paid') {
+      addToast('This invoice is already fully paid', 'error');
+      return;
+    }
+
+    const payRaw = Number(amount);
+    if (!payRaw || payRaw <= 0 || Number.isNaN(payRaw)) {
+      addToast('Enter a valid payment amount greater than zero', 'error');
+      return;
+    }
+
+    const total = Number(inv.totalAmount) || 0;
+    const alreadyPaid = Number(inv.amountPaid) || 0;
+    const balanceDue = Math.max(0, total - alreadyPaid);
+
+    if (balanceDue <= 0) {
+      addToast('Nothing left to pay on this invoice', 'error');
+      return;
+    }
+
+    // Never overpay — clamp to remaining balance
+    const applied = Math.min(payRaw, balanceDue);
+    const newPaid = alreadyPaid + applied;
+    const newStatus = newPaid >= total ? 'Paid' : 'Partially Paid';
+
+    const updatedInvoice = {
+      ...inv,
+      amountPaid: newPaid,
+      status: newStatus,
+      lastPaymentAt: new Date().toISOString(),
+      lastPaymentAmount: applied,
+    };
+
+    const prevInvoices = [...invoices];
+    const prevCustomers = [...customers];
+
+    // Optimistic UI update
+    setInvoices((prev) =>
+      prev.map((i) => (i.id === invoiceId ? updatedInvoice : i))
+    );
+
+    // Sales invoice: reduce customer outstanding by amount actually applied
+    if (inv.type === 'Sales' && inv.customerId) {
+      setCustomers((prev) =>
+        prev.map((c) => {
+          if (c.id !== inv.customerId) return c;
+          const currentOutstanding = Number(c.outstandingBalance) || 0;
+          return {
+            ...c,
+            outstandingBalance: Math.max(0, currentOutstanding - applied),
+          };
+        })
+      );
+    }
+
+    const sym = companyProfile.currencySymbol || '₹';
+    logActivity(
+      'Payment Recorded',
+      `Recorded ${formatCurrency(applied, companyProfile.currencyCode, companyProfile.currencySymbol)} on ${inv.invoiceNumber || invoiceId} → ${newStatus}`
+    );
+    addToast(
+      newStatus === 'Paid'
+        ? `Invoice fully paid (${sym}${applied.toLocaleString()})`
+        : `Payment of ${sym}${applied.toLocaleString()} recorded (${newStatus})`,
+      'success'
+    );
+
+    try {
+      const res = await fetch(`/api/invoices/${invoiceId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(updatedInvoice),
+      });
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
+
+      // Persist customer outstanding when possible
+      if (inv.type === 'Sales' && inv.customerId) {
+        const cust = (prevCustomers.find((c) => c.id === inv.customerId)
+          ? {
+              ...prevCustomers.find((c) => c.id === inv.customerId),
+              outstandingBalance: Math.max(
+                0,
+                (Number(prevCustomers.find((c) => c.id === inv.customerId)?.outstandingBalance) || 0) - applied
+              ),
+            }
+          : null);
+        if (cust) {
+          await fetch(`/api/customers/${inv.customerId}`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ outstandingBalance: cust.outstandingBalance }),
+          }).catch(() => {});
+        }
       }
+    } catch (err) {
+      console.error('Failed to save payment:', err);
+      setInvoices(prevInvoices);
+      setCustomers(prevCustomers);
+      addToast('Error: Payment could not be saved. Changes rolled back.', 'error');
     }
   };
 

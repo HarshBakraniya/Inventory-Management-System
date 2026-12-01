@@ -130,22 +130,45 @@ export const InvoicesPage = () => {
   const purchaseInvoices = invoices.filter(i => i.type === 'Purchase');
 
   const outstandingReceivables = salesInvoices
-    .filter(i => i.status !== 'Paid')
-    .reduce((sum, i) => sum + (i.totalAmount - i.amountPaid), 0);
+  .filter((i) => i.status !== 'Paid')
+  .reduce((sum, i) => {
+    const total = Number(i.totalAmount) || 0;
+    const paid = Number(i.amountPaid) || 0;
+    return sum + Math.max(0, total - paid);
+  }, 0);
 
   const outstandingPayables = purchaseInvoices
-    .filter(i => i.status !== 'Paid')
-    .reduce((sum, i) => sum + (i.totalAmount - i.amountPaid), 0);
+    .filter((i) => i.status !== 'Paid')
+    .reduce((sum, i) => {
+      const total = Number(i.totalAmount) || 0;
+      const paid = Number(i.amountPaid) || 0;
+      return sum + Math.max(0, total - paid);
+    }, 0);
 
-  const totalCollectedSales = salesInvoices.reduce((sum, i) => sum + i.amountPaid, 0);
+  const totalCollectedSales = salesInvoices.reduce(
+    (sum, i) => sum + (Number(i.amountPaid) || 0),
+    0
+  );
 
   const activeProformasCount = proformaInvoices.filter(
     p => getProformaEffectiveStatus(p) === 'Sent' || getProformaEffectiveStatus(p) === 'Accepted'
   ).length;
 
   const handleOpenPaymentModal = (inv) => {
+    if (inv.status === 'Paid') {
+    addToast('Invoice is already paid', 'error');
+    return;
+    }
+    const balance = Math.max(
+      0,
+      (Number(inv.totalAmount) || 0) - (Number(inv.amountPaid) || 0)
+    );
+    if (balance <= 0) {
+      addToast('No balance due', 'error');
+      return;
+    }
     setSelectedInvoiceForPayment(inv);
-    setPaymentAmount(inv.totalAmount - inv.amountPaid);
+    setPaymentAmount(balance);
     setPaymentMode(isGst ? 'UPI' : 'Bank Transfer');
     setPaymentRef('');
   };
@@ -153,7 +176,23 @@ export const InvoicesPage = () => {
   const handleRecordPaymentSubmit = (e) => {
     e.preventDefault();
     if (!selectedInvoiceForPayment) return;
-    recordPayment(selectedInvoiceForPayment.id, paymentAmount);
+
+    const inv = selectedInvoiceForPayment;
+    const balance = Math.max(
+      0,
+      (Number(inv.totalAmount) || 0) - (Number(inv.amountPaid) || 0)
+    );
+    let pay = Number(paymentAmount);
+
+    if (!pay || pay <= 0 || Number.isNaN(pay)) {
+      addToast('Enter a valid amount', 'error');
+      return;
+    }
+    if (pay > balance) {
+      pay = balance; // or toast and return
+    }
+
+    recordPayment(inv.id, pay);
     setSelectedInvoiceForPayment(null);
   };
 
@@ -225,7 +264,7 @@ export const InvoicesPage = () => {
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-emerald-400 mt-2">
+          <div className="min-w-0 text-2xl font-extrabold text-emerald-400 mt-2 [overflow-wrap:anywhere]">
             {formatCurrency(outstandingReceivables, currCode, currSym)}
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Pending payments from customer invoices</p>
@@ -241,7 +280,7 @@ export const InvoicesPage = () => {
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-amber-400 mt-2">
+          <div className="min-w-0 text-2xl font-extrabold text-amber-400 mt-2 [overflow-wrap:anywhere]">
             {formatCurrency(outstandingPayables, currCode, currSym)}
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Pending payments for purchase bills</p>
@@ -257,7 +296,7 @@ export const InvoicesPage = () => {
               <CheckCircle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-theme-primary mt-2">
+          <div className="min-w-0 text-2xl font-extrabold text-theme-primary mt-2 [overflow-wrap:anywhere]">
             {formatCurrency(totalCollectedSales, currCode, currSym)}
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Total customer receipts recorded</p>
@@ -273,7 +312,7 @@ export const InvoicesPage = () => {
               <FileText className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-theme-primary mt-2">
+          <div className="min-w-0 text-2xl font-extrabold text-theme-primary mt-2 [overflow-wrap:anywhere]">
             {activeProformasCount} <span className="text-xs font-normal text-theme-muted">quotes active</span>
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Proforma invoices ready for conversion</p>
@@ -456,7 +495,7 @@ export const InvoicesPage = () => {
                             >
                               {effStatus}
                             </span>
-                            {effStatus !== 'Converted' && (
+                            {effStatus !== 'Converted' && effStatus !== 'Accepted' && (
                               <select
                                 value={pi.status}
                                 onChange={e => updateProformaStatus(pi.id, e.target.value)}

@@ -249,7 +249,7 @@ export const WarehousesPage = () => {
               <Boxes className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-theme-primary">
+          <div className="min-w-0 mt-2 text-2xl font-bold text-theme-primary [overflow-wrap:anywhere]">
             {totalActiveCapacity.toLocaleString()} <span className="text-xs font-normal text-theme-muted">units</span>
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Maximum combined storage volume</p>
@@ -262,7 +262,7 @@ export const WarehousesPage = () => {
               <Package className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-theme-primary">
+          <div className="min-w-0 mt-2 text-2xl font-bold text-theme-primary [overflow-wrap:anywhere]">
             {totalStockStored.toLocaleString()} <span className="text-xs font-normal text-theme-muted">units</span>
           </div>
           <p className="text-[11px] text-theme-muted mt-1">Across all assigned active products</p>

@@ -277,7 +277,7 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setAct
           </div>
           <div>
             <div className="text-[11px] font-bold text-theme-muted uppercase tracking-wider">Total Stock Units</div>
-            <div className="text-2xl font-extrabold text-theme-primary">{totalStockItems.toLocaleString()}</div>
+            <div className="min-w-0 text-2xl font-extrabold text-theme-primary [overflow-wrap:anywhere]">{totalStockItems.toLocaleString()}</div>
             <div className="text-[10px] text-theme-muted">{activeProducts.length} active SKUs tracked</div>
           </div>
         </div>
@@ -288,7 +288,7 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setAct
           </div>
           <div>
             <div className="text-[11px] font-bold text-theme-muted uppercase tracking-wider">Low Stock Alerts</div>
-            <div className="text-2xl font-extrabold text-amber-400">{lowStockProducts.length + outOfStockProducts.length}</div>
+            <div className="min-w-0 text-2xl font-extrabold text-amber-400 [overflow-wrap:anywhere]">{lowStockProducts.length + outOfStockProducts.length}</div>
             <div className="text-[10px] text-amber-300/80">{outOfStockProducts.length} completely out of stock</div>
           </div>
         </div>
@@ -299,7 +299,7 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setAct
           </div>
           <div>
             <div className="text-[11px] font-bold text-theme-muted uppercase tracking-wider">Sales Revenue</div>
-            <div className="text-2xl font-extrabold text-emerald-400">
+            <div className="min-w-0 text-2xl font-extrabold text-emerald-400 [overflow-wrap:anywhere]">
               {formatCurrency(totalSalesRevenue, currCode, currSym)}
             </div>
             <div className="text-[10px] text-theme-muted">From {totalOrdersCount} logged sales orders</div>
@@ -312,7 +312,7 @@ export const DashboardPage = ({ onNavigateToOrdersWithReorder = () => {}, setAct
           </div>
           <div>
             <div className="text-[11px] font-bold text-theme-muted uppercase tracking-wider">Inventory Valuation</div>
-            <div className="text-2xl font-extrabold text-theme-primary">
+            <div className="min-w-0 text-2xl font-extrabold text-theme-primary [overflow-wrap:anywhere]">
               {formatCurrency(totalInventoryValue, currCode, currSym)}
             </div>
             <div className="text-[10px] text-theme-muted">Across {warehouses.filter(w => w.isActive !== false).length} active hubs</div>
