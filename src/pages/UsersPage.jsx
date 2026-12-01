@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useInventory } from '../context/InventoryContext';
-import { UserCheck, Clock, Search, Plus, X, ShieldAlert } from 'lucide-react';
+import { UserCheck, Clock, Search, Plus, X, ShieldAlert, Trash2  } from 'lucide-react';
+
 
 function formatRelativeTime(val) {
   if (!val) return 'Recently';
@@ -21,7 +22,7 @@ function formatRelativeTime(val) {
 }
 
 export const UsersPage = () => {
-  const { users, logs, companyProfile, addUser, addToast, currentUser } = useInventory();
+  const { users, logs, companyProfile, addUser, deleteUser, addToast, currentUser,} = useInventory();
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal State
@@ -78,6 +79,25 @@ export const UsersPage = () => {
       setFormError(err.message || 'Failed to add user');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const [deletingUserId, setDeletingUserId] = useState(null);
+  const [userToDelete, setUserToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDeleteUser = async () => {
+    if (!userToDelete) return;
+
+    setIsDeleting(true);
+
+    try {
+      await deleteUser(userToDelete.id);
+      setUserToDelete(null);
+    } catch (err) {
+      // Error is already handled by deleteUser.
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -153,6 +173,7 @@ export const UsersPage = () => {
                 <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Last Active</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-theme text-xs text-theme-primary">
@@ -170,6 +191,21 @@ export const UsersPage = () => {
                   </td>
                   <td className="py-3 px-4 text-theme-muted text-[10px] text-right">
                     {formatRelativeTime(user.lastActive)}
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    {currentUser?.role === 'Admin' && user.id !== currentUser?.id ? (
+                      <button
+                        onClick={() => setUserToDelete(user)}
+                        disabled={deletingUserId === user.id}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/30 transition disabled:opacity-50"
+                        title="Delete user"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingUserId === user.id ? 'Deleting...' : 'Delete'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-theme-muted text-[10px]">No actions</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -326,6 +362,60 @@ export const UsersPage = () => {
           </div>
         </div>
       )}
+
+      {/* DELETE USER CONFIRMATION MODAL */}
+      {userToDelete && (
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-theme-surface border border-theme rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-5">
+
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-rose-500/10 flex items-center justify-center">
+                <Trash2 className="w-5 h-5 text-rose-400" />
+              </div>
+
+              <div>
+                <h3 className="font-bold text-theme-primary">
+                  Delete User?
+                </h3>
+                <p className="text-xs text-theme-muted mt-0.5">
+                  Permanent account deletion
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm text-theme-muted leading-relaxed">
+              Are you sure you want to permanently delete
+              <span className="font-bold text-theme-primary">
+                {" "}{userToDelete.name}
+              </span>?
+              This action cannot be undone.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-theme">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setUserToDelete(null)}
+                className="px-4 py-2 border border-theme text-theme-muted hover:text-theme-primary rounded-xl font-bold text-xs disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleDeleteUser}
+                className="flex items-center gap-2 px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs transition disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {isDeleting ? 'Deleting...' : 'Delete User'}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

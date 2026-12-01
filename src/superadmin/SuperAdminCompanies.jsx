@@ -38,6 +38,13 @@ export const SuperAdminCompanies = () => {
   const [selectedSubStatus, setSelectedSubStatus] = useState('active');
   const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
 
+  const [companyActionModal, setCompanyActionModal] = useState(
+  {
+    open: false,
+    type: null,
+    company: null,
+  });
+
   const fetchCompaniesAndPlans = useCallback(async () => {
     setLoading(true);
     try {
@@ -71,10 +78,6 @@ export const SuperAdminCompanies = () => {
     const actionLabel = newStatus === 'suspended' ? 'suspend' : 'reactivate';
     const compName = comp.businessName || comp.name || comp.id || 'Organization';
 
-    if (!window.confirm(`Are you sure you want to ${actionLabel} organization "${compName}"? Already logged-in users will be immediately ${newStatus === 'suspended' ? 'blocked on their next request' : 'restored'}.`)) {
-      return;
-    }
-
     try {
       const res = await apiFetch(`/api/admin/companies/${comp.id}/status`, {
         method: 'PATCH',
@@ -90,6 +93,22 @@ export const SuperAdminCompanies = () => {
     } catch (err) {
       addToast('Network error updating status', 'error');
     }
+  };
+
+  const openCompanyActionModal = (type, comp) => {
+    setCompanyActionModal({
+      open: true,
+      type,
+      company: comp,
+    });
+  };
+
+  const closeCompanyActionModal = () => {
+    setCompanyActionModal({
+      open: false,
+      type: null,
+      company: null,
+    });
   };
 
   // Open drill-in modal
@@ -372,7 +391,7 @@ export const SuperAdminCompanies = () => {
                         </button>
 
                         <button
-                          onClick={() => handleToggleStatus(comp)}
+                          onClick={() => openCompanyActionModal('status', comp)}
                           title={isSuspended ? 'Reactivate company access' : 'Suspend company access'}
                           className={`p-1.5 rounded-lg transition cursor-pointer ${
                             isSuspended
@@ -385,7 +404,7 @@ export const SuperAdminCompanies = () => {
 
                         {comp.id !== 'company-demo' && (
                           <button
-                            onClick={() => handleDeleteCompany(comp)}
+                            onClick={() => openCompanyActionModal('delete', comp)}
                             title="Permanently delete company"
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/40 text-slate-500 hover:text-rose-400 transition cursor-pointer"
                           >
@@ -483,7 +502,7 @@ export const SuperAdminCompanies = () => {
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[10px]">Operating State</span>
-                        <span className="text-slate-200">{drillData.profile?.state || 'Gujarat'}</span>
+                        <span className="text-slate-200">{drillData.profile?.state || drillData.profile?.state === "select" ? "Unregistered" : 'Unregistered'}</span>
                       </div>
                       <div className="sm:col-span-2 md:col-span-3">
                         <span className="text-slate-400 block text-[10px]">Registered Address</span>
@@ -651,6 +670,105 @@ export const SuperAdminCompanies = () => {
           </div>
         </div>
       )}
+
+      {companyActionModal.open && companyActionModal.company && (() => {
+        const comp = companyActionModal.company;
+        const isDelete = companyActionModal.type === 'delete';
+        const isSuspended = comp.status === 'suspended';
+
+        const compName =
+          comp.businessName || comp.name || comp.id || 'Organization';
+
+        const actionText = isDelete
+          ? 'Permanently Delete'
+          : isSuspended
+            ? 'Reactivate'
+            : 'Suspend';
+
+        const description = isDelete
+          ? `This will permanently delete "${compName}" and all associated products, warehouses, and users. This action cannot be undone.`
+          : isSuspended
+            ? `Are you sure you want to reactivate "${compName}"? Users will regain access to the organization.`
+            : `Are you sure you want to suspend "${compName}"? Already logged-in users will be blocked on their next request.`;
+
+        return (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+
+            <div className="w-full max-w-md bg-[#111827] border border-slate-700/80 rounded-xl shadow-2xl">
+
+              {/* Header */}
+              <div className="flex items-start gap-3 px-5 py-4 border-b border-slate-700/70">
+
+                <div
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                    isDelete
+                      ? 'bg-rose-500/10 text-rose-400'
+                      : isSuspended
+                        ? 'bg-emerald-500/10 text-emerald-400'
+                        : 'bg-amber-500/10 text-amber-400'
+                  }`}
+                >
+                  {isDelete ? (
+                    <Trash2 className="w-4 h-4" />
+                  ) : isSuspended ? (
+                    <CheckCircle className="w-4 h-4" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4" />
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    {actionText} Organization
+                  </h3>
+
+                  <p className="mt-1 text-xs leading-5 text-slate-400">
+                    {description}
+                  </p>
+                </div>
+
+              </div>
+
+              {/* Actions */}
+              <div className="flex justify-end gap-2 px-5 py-4 bg-[#0f172a]/50">
+
+                <button
+                  type="button"
+                  onClick={closeCompanyActionModal}
+                  className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800/60 text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeCompanyActionModal();
+
+                    if (isDelete) {
+                      handleDeleteCompany(comp);
+                    } else {
+                      handleToggleStatus(comp);
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    isDelete
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : isSuspended
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        : 'bg-rose-600 hover:bg-rose-500 text-white'
+                  }`}
+                >
+                  {actionText}
+                </button>
+
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
+
     </div>
   );
 };

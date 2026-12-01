@@ -862,6 +862,27 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
+  const deleteUser = async (userId) => {
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(resData.error || 'Failed to delete user');
+      }
+      setUsers(prev => prev.filter(user => user.id !== userId));
+      addToast('User deleted successfully', 'success');
+      logActivity('Delete User', `Deleted user account with ID ${userId}`);
+      return true;
+    } catch (err) {
+      console.error('Failed to delete user:', err);
+      addToast(err.message || 'Error deleting user.', 'error');
+      throw err;
+    }
+  };
+
   const updateWarehouse = async (id, data) => {
     const prevWarehouses = [...warehouses];
     setWarehouses(prev => prev.map(w => (w.id === id ? { ...w, ...data } : w)));
@@ -2355,6 +2376,7 @@ export const InventoryProvider = ({ children }) => {
         updateWarehouse,
         deleteWarehouse,
         addUser,
+        deleteUser,
         addProduct,
         updateProduct,
         deleteProduct,

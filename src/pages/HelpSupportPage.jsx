@@ -23,6 +23,7 @@ export const HelpSupportPage = () => {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showReopenRequest, setShowReopenRequest] = useState(false);
 
   // New Ticket Form State
   const [showNewTicketModal, setShowNewTicketModal] = useState(false);
@@ -434,13 +435,64 @@ export const HelpSupportPage = () => {
 
               {/* User Reply Box */}
               <div className="p-4 border-t border-theme bg-theme-bg/30">
-                {selectedTicket.status === 'closed' ? (
-                  <div className="p-3 bg-theme-bg rounded-xl border border-theme text-xs text-theme-muted text-center flex items-center justify-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-400" />
-                    <span>This ticket is closed. You can reply below to reopen this conversation anytime.</span>
+                {selectedTicket.status === 'closed' && (
+                  <div className="p-4 bg-theme-bg rounded-xl border border-theme text-center space-y-3">
+                    <AlertCircle className="w-5 h-5 text-amber-400 mx-auto" />
+                    <p className="text-xs text-theme-muted">
+                      This ticket is closed. If your issue is still unresolved, you can request to reopen this conversation.
+                    </p>
+                    {!showReopenRequest ? (
+                      <button
+                        onClick={() => setShowReopenRequest(true)}
+                        className="px-4 py-2 bg-[#76B900]/10 text-[#76B900] border border-[#76B900]/30 hover:bg-[#76B900]/20 rounded-lg text-xs font-bold transition"
+                      >
+                        Request to Reopen
+                      </button>
+                    ) : (
+                      <form
+                        onSubmit={async (e) => {
+                          const message = replyText.trim();
+                          if (!message) {
+                            e.preventDefault();
+                            return;
+                          }
+                          await handleSendReply(e);
+                          setShowReopenRequest(false);
+                        }}
+                        className="space-y-2 text-left"
+                      >
+                        <textarea
+                          rows={3}
+                          value={replyText}
+                          onChange={e => setReplyText(e.target.value)}
+                          placeholder="Explain why you need this ticket reopened..."
+                          className="w-full bg-theme-surface border border-theme rounded-xl p-3 text-xs text-theme-primary focus:outline-none focus:border-[#76B900] resize-none"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowReopenRequest(false);
+                              setReplyText('');
+                            }}
+                            className="px-4 py-2 text-theme-muted border border-theme rounded-lg text-xs font-bold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={replying || !replyText.trim()}
+                            className="px-4 py-2 bg-[#76B900] text-black rounded-lg text-xs font-bold disabled:opacity-50"
+                          >
+                            {replying ? 'Sending...' : 'Send Request'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
-                ) : null}
+                )}
 
+              { selectedTicket.status !== 'closed' && (
                 <form onSubmit={handleSendReply} className="mt-2 flex gap-2">
                   <textarea
                     rows={2}
@@ -464,6 +516,7 @@ export const HelpSupportPage = () => {
                     <span className="hidden sm:inline">Reply</span>
                   </button>
                 </form>
+              )}
               </div>
             </>
           ) : (

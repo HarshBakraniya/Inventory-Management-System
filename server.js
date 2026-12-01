@@ -655,6 +655,8 @@ const SupportTicketModel = mongoose.model('SupportTicket', new mongoose.Schema({
   }],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
+  reopenRequested: { type: Boolean, default: false, },
+  reopenRequestedAt: { type: Date, default: null, }
 }, flexibleOptions));
 
 const PlanModel = mongoose.model('Plan', new mongoose.Schema({
@@ -2002,6 +2004,7 @@ app.get('/api/support/tickets', optionalAuthenticateToken, async (req, res) => {
   res.json(tickets);
 });
 
+
 app.post('/api/support/tickets/:ticketId/reply', optionalAuthenticateToken, async (req, res) => {
   const { ticketId } = req.params;
   const { text, message, senderName } = req.body;
@@ -2012,6 +2015,7 @@ app.post('/api/support/tickets/:ticketId/reply', optionalAuthenticateToken, asyn
   }
 
   const actualSenderName = (senderName || req.user?.name || 'User').trim();
+
   const newMsg = {
     id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
     sender: 'user',
@@ -2021,23 +2025,43 @@ app.post('/api/support/tickets/:ticketId/reply', optionalAuthenticateToken, asyn
   };
 
   let updatedTicket = null;
+
   if (isMongoConnected) {
+    const existingTicket = await SupportTicketModel.findOne({ id: ticketId });
+
+    if (!existingTicket) {
+      return res.status(404).json({ error: 'Support ticket not found.' });
+    }
+
+    const updateFields = {
+      updatedAt: new Date(),
+    };
+
+    // If the ticket is closed, this message is a reopen request
+    if (existingTicket.status === 'closed') {
+      updateFields.reopenRequested = true;
+      updateFields.reopenRequestedAt = new Date();
+    }
+
     updatedTicket = await SupportTicketModel.findOneAndUpdate(
       { id: ticketId },
       {
         $push: { messages: newMsg },
-        $set: { status: 'open', updatedAt: new Date() },
+        $set: updateFields,
       },
       { new: true, returnDocument: 'after' }
     );
   } else {
     if (!memoryStore.supportTickets) memoryStore.supportTickets = [];
+
     const t = memoryStore.supportTickets.find(item => item.id === ticketId);
+
     if (t) {
       if (!t.messages) t.messages = [];
+
       t.messages.push(newMsg);
-      t.status = 'open';
       t.updatedAt = new Date();
+
       updatedTicket = t;
     }
   }
@@ -2052,6 +2076,7 @@ app.post('/api/support/tickets/:ticketId/reply', optionalAuthenticateToken, asyn
     message: 'Reply sent successfully.',
   });
 });
+
 
 // ----------------------------------------------------
 // Users Routes (Tenant Scoped)
@@ -2156,6 +2181,43 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
     return res.json(userSafe);
   }
   res.status(404).json({ error: 'User not found in your company' });
+});
+
+app.delete('/api/users/:id', authenticateToken, async (req, res) => {
+  const companyId = req.user.companyId;
+  const { id } = req.params;
+
+  // Only Admin can delete users
+  if (req.user.role !== 'Admin') {
+    return res.status(403).json({ error: 'Only Admin can delete users' });
+  }
+
+  // Prevent deleting your own account
+  if (req.user.id === id) {
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  }
+
+  if (isMongoConnected) {
+    const result = await UserModel.deleteOne({ id, companyId });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ error: 'User not found in your company' });
+    }
+
+    return res.json({ message: 'User deleted successfully', id });
+  }
+
+  const userIndex = memoryStore.users.findIndex(
+    u => u.id === id && (u.companyId || 'company-demo') === companyId
+  );
+
+  if (userIndex === -1) {
+    return res.status(404).json({ error: 'User not found in your company' });
+  }
+
+  memoryStore.users.splice(userIndex, 1);
+
+  res.json({ message: 'User deleted successfully', id });
 });
 
 // ----------------------------------------------------
@@ -3816,7 +3878,12 @@ app.patch('/api/super-admin/support/tickets/:ticketId/status', requireSuperAdmin
   if (isMongoConnected) {
     updatedTicket = await SupportTicketModel.findOneAndUpdate(
       { id: ticketId },
-      { $set: { status, updatedAt: new Date() } },
+      { $set: { status, updatedAt: new Date(), 
+        ...(status === 'open' && {
+        reopenRequested: false,
+        reopenRequestedAt: null,
+        }) 
+      } },
       { new: true, returnDocument: 'after' }
     );
   } else {

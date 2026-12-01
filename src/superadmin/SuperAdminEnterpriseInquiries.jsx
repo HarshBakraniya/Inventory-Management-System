@@ -87,7 +87,7 @@ export const SuperAdminEnterpriseInquiries = () => {
 
       if (res.ok) {
         const data = await res.json();
-        addToast('Reply sent and pushed to user via SSE', 'success');
+        addToast('Reply sent to user ', 'success');
         setReplyText('');
         if (data.ticket) {
           setTickets(prev => prev.map(t => t.id === data.ticket.id ? data.ticket : t));
@@ -187,7 +187,7 @@ export const SuperAdminEnterpriseInquiries = () => {
             Help & Support Tickets
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Review user inquiries, respond in real-time with SSE delivery, and manage customer resolution statuses.
+            Review user inquiries and manage customer resolution statuses.
           </p>
         </div>
 
@@ -436,7 +436,7 @@ export const SuperAdminEnterpriseInquiries = () => {
                       rows={2}
                       value={replyText}
                       onChange={e => setReplyText(e.target.value)}
-                      placeholder="Write your response to the user (sent live via SSE)..."
+                      placeholder="Write your response to the user..."
                       className="flex-1 bg-[#0E1424] border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 resize-none"
                       onKeyDown={e => {
                         if (e.key === 'Enter' && !e.shiftKey) {
@@ -456,7 +456,6 @@ export const SuperAdminEnterpriseInquiries = () => {
                   </div>
                   <div className="text-[10px] text-slate-500 flex items-center justify-between px-1">
                     <span>Press Enter to send, Shift + Enter for new line.</span>
-                    <span className="text-purple-400 font-mono">Live SSE push active</span>
                   </div>
                 </form>
               </div>
