@@ -41,6 +41,45 @@ const INDIAN_STATES = [
   'Delhi', 'Jammu & Kashmir', 'Ladakh', 'Puducherry', 'Chandigarh',
 ];
 
+// ===== Status rules: which status each status can move to =====
+// An empty array [] means the status is final and the dropdown locks.
+const SO_STATUSES = [
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Confirmed', label: 'Confirmed' },
+  { value: 'Processing', label: 'Processing' },
+  { value: 'Shipped', label: 'Shipped' },
+  { value: 'Completed', label: 'Completed' },
+  { value: 'Cancelled', label: 'Cancelled' },
+];
+const SO_TRANSITIONS = {
+  Draft: ['Confirmed', 'Cancelled'],
+  Confirmed: ['Processing', 'Shipped', 'Completed', 'Cancelled'],
+  Processing: ['Shipped', 'Cancelled'],
+  Shipped: ['Completed'],
+  Completed: [],
+  Cancelled: [],
+};
+
+const PO_STATUSES = [
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Ordered', label: 'Ordered' },
+  { value: 'Confirmed', label: 'Confirmed' },
+  { value: 'PartiallyReceived', label: 'Partially Received' },
+  { value: 'Received', label: 'Received (Stock+)' },
+  { value: 'Cancelled', label: 'Cancelled' },
+];
+const PO_TRANSITIONS = {
+  Draft: ['Ordered', 'Cancelled'],
+  Ordered: ['Confirmed', 'PartiallyReceived', 'Received', 'Cancelled'],
+  Confirmed: ['PartiallyReceived', 'Received', 'Cancelled'],
+  PartiallyReceived: ['Received'],
+  Received: [],
+  Cancelled: [],
+};
+
+const canTransition = (map, from, to) => (map[from] || []).includes(to);
+const isTerminalStatus = (map, status) => Array.isArray(map[status]) && map[status].length === 0;
+
 const generateLineId = (prefix = 'line') => `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 
 /**
@@ -396,6 +435,12 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
   const [poNotes, setPoNotes] = useState('');
   const [poError, setPoError] = useState(null);
 
+  // PO: products for selected supplier; empty supplier id = custom → all products
+  const poProductsForSupplier = activeProducts.filter((p) => {
+    if (!poSupplierId) return true;
+    return p.supplierId === poSupplierId;
+  });
+
   useEffect(() => {
     const fetchDirectory = async () => {
       try {
@@ -576,9 +621,22 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
     );
   };
 
-  const handleSoItemQtyChange = (itemId, quantity) => {
+  const handleSoItemQtyChange = (itemId, value) => {
+    // Allow an empty field while typing; only accept whole numbers
+    if (value !== '' && !/^\d+$/.test(value)) return;
     setSoItems(prev =>
-      prev.map(item => (item.id === itemId ? { ...item, quantity: Math.max(1, quantity || 1) } : item))
+      prev.map(item =>
+        item.id === itemId ? { ...item, quantity: value === '' ? '' : parseInt(value, 10) } : item
+      )
+    );
+  };
+
+  const handleSoItemQtyBlur = (itemId) => {
+    // When the field loses focus, an empty or 0 value becomes 1
+    setSoItems(prev =>
+      prev.map(item =>
+        item.id === itemId && (!item.quantity || item.quantity < 1) ? { ...item, quantity: 1 } : item
+      )
     );
   };
 
@@ -702,7 +760,14 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
       setPoBankIfsc('');
     }
 
-    const firstProduct = activeProducts[0];
+    const list = activeProducts.filter((p) => {
+      if (!poSupplierId && !defaultSup) return true;
+      const sid = defaultSup?.id || poSupplierId;
+      if (!sid) return true;
+      return p.supplierId === sid;
+    });
+    const firstProduct = list[0];
+
     setPoItems([
       {
         id: generateLineId('po-item'),
@@ -722,7 +787,9 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
   };
 
   const handleAddPoItem = () => {
-    const availableProd = activeProducts.find(p => !poItems.some(it => it.productId === p.id)) || activeProducts[0];
+    const availableProd =
+      poProductsForSupplier.find((p) => !poItems.some((it) => it.productId === p.id)) ||
+      poProductsForSupplier[0];
     setPoItems(prev => [
       ...prev,
       {
@@ -740,7 +807,7 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
   };
 
   const handlePoItemProductChange = (itemId, newProductId) => {
-    const prod = activeProducts.find(p => p.id === newProductId);
+    const prod = poProductsForSupplier.find((p) => p.id === newProductId) || activeProducts.find((p) => p.id === newProductId);
     setPoItems(prev =>
       prev.map(item => {
         if (item.id !== itemId) return item;
@@ -753,9 +820,20 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
     );
   };
 
-  const handlePoItemQtyChange = (itemId, quantity) => {
+  const handlePoItemQtyChange = (itemId, value) => {
+    if (value !== '' && !/^\d+$/.test(value)) return;
     setPoItems(prev =>
-      prev.map(item => (item.id === itemId ? { ...item, quantity: Math.max(1, quantity || 1) } : item))
+      prev.map(item =>
+        item.id === itemId ? { ...item, quantity: value === '' ? '' : parseInt(value, 10) } : item
+      )
+    );
+  };
+
+  const handlePoItemQtyBlur = (itemId) => {
+    setPoItems(prev =>
+      prev.map(item =>
+        item.id === itemId && (!item.quantity || item.quantity < 1) ? { ...item, quantity: 1 } : item
+      )
     );
   };
 
@@ -1040,15 +1118,26 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                           </span>
                           <select
                             value={so.status}
-                            onChange={e => updateSalesOrderStatus(so.id, e.target.value)}
-                            className="text-[10px] font-medium px-2 py-0.5 border border-theme rounded-md bg-theme-bg text-theme-primary focus:outline-none focus:border-[#76B900] w-fit"
+                            disabled={isTerminalStatus(SO_TRANSITIONS, so.status)}
+                            onChange={e => {
+                              const next = e.target.value;
+                              if (!canTransition(SO_TRANSITIONS, so.status, next)) {
+                                addToast(`Cannot change status from ${so.status} to ${next}`, 'error');
+                                return;
+                              }
+                              updateSalesOrderStatus(so.id, next);
+                            }}
+                            className="text-[10px] font-medium px-2 py-0.5 border border-theme rounded-md bg-theme-bg text-theme-primary focus:outline-none focus:border-[#76B900] w-fit disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <option value="Draft">Draft</option>
-                            <option value="Confirmed">Confirmed</option>
-                            <option value="Processing">Processing</option>
-                            <option value="Shipped">Shipped</option>
-                            <option value="Completed">Completed</option>
-                            <option value="Cancelled">Cancelled</option>
+                            {SO_STATUSES.map(s => (
+                              <option
+                                key={s.value}
+                                value={s.value}
+                                disabled={s.value !== so.status && !canTransition(SO_TRANSITIONS, so.status, s.value)}
+                              >
+                                {s.label}
+                              </option>
+                            ))}
                           </select>
                         </div>
                       </td>
@@ -1185,15 +1274,26 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                           </span>
                           <select
                             value={po.status}
-                            onChange={e => updatePurchaseOrderStatus(po.id, e.target.value)}
-                            className="text-[10px] font-medium px-2 py-0.5 border border-theme rounded-md bg-theme-bg text-theme-primary focus:outline-none focus:border-[#76B900] w-fit"
+                            disabled={isTerminalStatus(PO_TRANSITIONS, po.status)}
+                            onChange={e => {
+                              const next = e.target.value;
+                              if (!canTransition(PO_TRANSITIONS, po.status, next)) {
+                                addToast(`Cannot change status from ${po.status} to ${next}`, 'error');
+                                return;
+                              }
+                              updatePurchaseOrderStatus(po.id, next);
+                            }}
+                            className="text-[10px] font-medium px-2 py-0.5 border border-theme rounded-md bg-theme-bg text-theme-primary focus:outline-none focus:border-[#76B900] w-fit disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <option value="Draft">Draft</option>
-                            <option value="Ordered">Ordered</option>
-                            <option value="Confirmed">Confirmed</option>
-                            <option value="PartiallyReceived">Partially Received</option>
-                            <option value="Received">Received (Stock+)</option>
-                            <option value="Cancelled">Cancelled</option>
+                            {PO_STATUSES.map(s => (
+                              <option
+                                key={s.value}
+                                value={s.value}
+                                disabled={s.value !== po.status && !canTransition(PO_TRANSITIONS, po.status, s.value)}
+                              >
+                                {s.label}
+                              </option>
+                            ))}
                           </select>
                         </div>
                       </td>
@@ -1461,11 +1561,20 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                             className="w-full bg-theme-bg border border-theme rounded-lg p-2 text-theme-primary focus:outline-none focus:border-[#76B900] text-xs font-medium"
                             required
                           >
-                            {activeProducts.map(p => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} (Stock: {p.currentStock} {p.unit || 'pcs'})
-                              </option>
-                            ))}
+                            {poProductsForSupplier.length === 0 ? (
+                              <option value="">No products for this supplier</option>
+                            ) : (
+                              poProductsForSupplier.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} (Stock: {p.currentStock} {p.unit || 'pcs'})
+                                </option>
+                              ))
+                            )}
+                            {poSupplierId && poProductsForSupplier.length === 0 && (
+                              <p className="text-[11px] text-amber-400 mt-1">
+                                No products linked to this supplier. Set supplier on the product in Inventory, or choose Custom / Direct Supplier.
+                              </p>
+                            )}
                           </select>
                         </div>
 
@@ -1478,7 +1587,8 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                             type="number"
                             min={1}
                             value={item.quantity}
-                            onChange={e => handleSoItemQtyChange(item.id, parseInt(e.target.value, 10))}
+                            onChange={e => handleSoItemQtyChange(item.id, e.target.value)}
+                            onBlur={() => handleSoItemQtyBlur(item.id)}
                             className="w-full bg-theme-bg border border-theme rounded-lg p-2 text-theme-primary focus:outline-none focus:border-[#76B900] text-xs font-mono font-bold text-center"
                             required
                           />
@@ -1836,7 +1946,20 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                           setPoBankName('');
                           setPoBankIfsc('');
                         }
-                      }}
+                        const allowed = !newId
+                          ? activeProducts
+                          : activeProducts.filter((p) => p.supplierId === newId);
+                        const first = allowed[0];
+                        setPoItems([
+                          {
+                            id: generateLineId('po-item'),
+                            productId: first ? first.id : '',
+                            quantity: 10,
+                            unitPrice: first ? first.unitPrice : 0,
+                          },
+                        ]);
+                      }
+                      }
                       className="w-full bg-theme-surface border border-theme rounded-xl p-2.5 text-theme-primary focus:outline-none focus:border-[#76B900]"
                     >
                       <optgroup label="Saved Suppliers">
@@ -2044,7 +2167,8 @@ export const OrdersPage = ({ initialTab = 'sales', onNavigateToInvoices }) => {
                             type="number"
                             min={1}
                             value={item.quantity}
-                            onChange={e => handlePoItemQtyChange(item.id, parseInt(e.target.value, 10))}
+                            onChange={e => handlePoItemQtyChange(item.id, e.target.value)}
+                            onBlur={() => handlePoItemQtyBlur(item.id)}
                             className="w-full bg-theme-bg border border-theme rounded-lg p-2 text-theme-primary focus:outline-none focus:border-[#76B900] text-xs font-mono font-bold text-center"
                             required
                           />
