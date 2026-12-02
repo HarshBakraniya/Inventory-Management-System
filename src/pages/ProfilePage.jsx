@@ -202,11 +202,20 @@ export const ProfilePage = ({ onNavigateToSettings, onNavigateToSupport }) => {
           <div className="p-4 rounded-xl border border-theme bg-theme-bg space-y-1">
             <div className="text-xs text-theme-muted font-medium">Billing Rate</div>
             <div className="text-2xl font-black text-theme-primary">
-              ₹{Number(companyProfile?.plan?.priceMonthly !== undefined ? companyProfile.plan.priceMonthly : (companyProfile?.plan?.price || 999)).toLocaleString('en-IN')}
-              <span className="text-xs font-normal text-theme-muted"> / month</span>
-            </div>
-            <div className="text-[11px] text-emerald-400 font-medium">
-              ₹{Number(companyProfile?.plan?.priceYearly || Math.round((companyProfile?.plan?.priceMonthly || 999) * 12 * 0.83)).toLocaleString('en-IN')}/yr billed annually
+              ₹{Number(
+                companyProfile?.billingCycle === 'yearly'
+                  ? companyProfile.plan.priceYearly
+                  : companyProfile?.plan?.priceMonthly ?? companyProfile?.plan?.price ?? 999
+              ).toLocaleString('en-IN')}
+
+              <span className="text-xs font-normal text-theme-muted">
+                {companyProfile?.billingCycle === 'yearly' ? ' / year' : ' / month'}
+              </span>
+              <div className="text-[11px] text-emerald-400 font-medium">
+                {companyProfile?.billingCycle === 'yearly'
+                  ? 'Billed annually'
+                  : 'Billed monthly'}
+              </div>
             </div>
           </div>
         </div>
@@ -255,7 +264,14 @@ export const ProfilePage = ({ onNavigateToSettings, onNavigateToSupport }) => {
             )}
             <button
               type="button"
-              onClick={() => navigate('/#pricing')}
+              onClick={() => {
+                navigate('/');
+                setTimeout(() => {
+                  document.getElementById('pricing')?.scrollIntoView({
+                    behavior: 'smooth',
+                  });
+                }, 100);
+              }}
               className="flex-1 sm:flex-initial px-4 py-2 bg-[#76B900] text-black rounded-xl text-xs font-bold hover:bg-[#8ad100] transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
             >
               <span>Change Plan</span>

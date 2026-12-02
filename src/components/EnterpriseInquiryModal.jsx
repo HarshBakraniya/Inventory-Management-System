@@ -15,16 +15,17 @@ export const EnterpriseInquiryModal = ({ isOpen, onClose }) => {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
-    if (isOpen) {
-      setIsSubmitted(false);
-      setErrorMessage('');
-      setCompanyName(companyProfile?.businessName || '');
-      setContactName(currentUser?.name || '');
-      setEmail(currentUser?.email || '');
-      setPhone(companyProfile?.phone ? companyProfile.phone.replace(/\D/g, '') : '');
-      setRequirements('');
-    }
-  }, [isOpen, currentUser, companyProfile]);
+    if (!isOpen) return;
+
+    setIsSubmitted(false);
+    setErrorMessage('');
+    setIsSubmitting(false);
+    setCompanyName(companyProfile?.businessName || '');
+    setContactName(currentUser?.name || '');
+    setEmail(currentUser?.email || '');
+    setPhone(companyProfile?.phone ? String(companyProfile.phone).replace(/\D/g, '') : '');
+    setRequirements('');
+  }, [isOpen]); // only when modal opens/closes — NOT currentUser / companyProfile
 
   if (!isOpen) return null;
 

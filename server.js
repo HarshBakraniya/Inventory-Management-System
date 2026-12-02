@@ -1524,6 +1524,7 @@ app.get('/api/company-profile', authenticateToken, async (req, res) => {
     planId,
     subscriptionStatus,
     companyStatus,
+    billingCycle: company?.billingCycle || 'monthly',
     plan: {
       id: plan.id,
       name: plan.name,
@@ -1694,7 +1695,11 @@ app.get('/api/companies/:companyId/trade-profile', authenticateToken, async (req
 // ----------------------------------------------------
 app.post('/api/company/select-plan', authenticateToken, async (req, res) => {
   const companyId = req.user.companyId;
-  const { planId } = req.body;
+  const { planId, billingCycle = 'monthly'  } = req.body;
+
+  if (!['monthly', 'yearly'].includes(billingCycle)) {
+    return res.status(400).json({ error: 'Invalid billing cycle' });
+  }
 
   if (!planId) {
     return res.status(400).json({ error: 'planId is required' });
@@ -1714,7 +1719,7 @@ app.post('/api/company/select-plan', authenticateToken, async (req, res) => {
   if (isMongoConnected) {
     updatedCompany = await CompanyModel.findOneAndUpdate(
       { id: companyId },
-      { $set: { planId: normalizedPlanId, subscriptionStatus: 'active' } },
+      { $set: { planId: normalizedPlanId, subscriptionStatus: 'active', billingCycle } },
       { upsert: true, new: true, returnDocument: 'after' }
     );
   } else {

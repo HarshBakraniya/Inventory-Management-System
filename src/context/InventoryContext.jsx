@@ -749,19 +749,22 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
-  const selectPlan = async (planId) => {
+  const selectPlan = async (planId, billingCycle = 'monthly') => {
     try {
       const res = await fetch('/api/company/select-plan', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({ planId, billingCycle }),
       });
+
       const data = await res.json();
+
       if (!res.ok) {
         const errMsg = data.error || 'Failed to update plan';
         addToast(errMsg, 'error');
         return { success: false, error: errMsg };
       }
+
       await fetchCompanyProfile();
       addToast(data.message || `You're now on the ${planId} plan`, 'success');
       return { success: true, company: data.company };
@@ -770,7 +773,7 @@ export const InventoryProvider = ({ children }) => {
       return { success: false, error: err.message };
     }
   };
-
+  
   const updateCompanyProfile = async (updated) => {
     const prevProfile = { ...companyProfile };
     setCompanyProfile(prev => ({ ...prev, ...updated }));

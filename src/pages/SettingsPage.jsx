@@ -910,11 +910,20 @@ export const SettingsPage = () => {
               <div className="p-4 rounded-xl border border-theme bg-theme-bg space-y-1">
                 <div className="text-xs text-theme-muted font-medium">Subscription Rate</div>
                 <div className="text-xl font-black text-theme-primary">
-                  ₹{Number(companyProfile.plan?.priceMonthly !== undefined ? companyProfile.plan.priceMonthly : (companyProfile.plan?.price || 999)).toLocaleString('en-IN')}
-                  <span className="text-xs font-normal text-theme-muted"> / month</span>
-                </div>
-                <div className="text-[11px] text-emerald-400 font-medium">
-                  ₹{Number(companyProfile.plan?.priceYearly || Math.round((companyProfile.plan?.priceMonthly || 999) * 12 * 0.83)).toLocaleString('en-IN')}/yr billed annually
+                  ₹{Number(
+                    companyProfile?.billingCycle === 'yearly'
+                      ? companyProfile.plan.priceYearly
+                      : companyProfile.plan?.priceMonthly ?? companyProfile.plan?.price ?? 999
+                  ).toLocaleString('en-IN')}
+
+                  <span className="text-xs font-normal text-theme-muted">
+                    {companyProfile?.billingCycle === 'yearly' ? ' / year' : ' / month'}
+                  </span>
+                  <div className="text-[11px] text-emerald-400 font-medium">
+                    {companyProfile?.billingCycle === 'yearly'
+                      ? 'Billed annually'
+                      : 'Billed monthly'}
+                  </div>
                 </div>
               </div>
 

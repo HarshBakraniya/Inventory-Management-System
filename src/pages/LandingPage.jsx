@@ -41,7 +41,7 @@ import { EnterpriseInquiryModal } from '../components/EnterpriseInquiryModal';
 export const LandingPage = ({ onEnterApp, onLoginClick }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
-  const { isAuthenticated, selectPlan } = useInventory();
+  const { isAuthenticated, selectPlan, addToast, companyProfile } = useInventory();
   const navigate = useNavigate();
 
   // Interactive Demo Tab State
@@ -68,6 +68,20 @@ export const LandingPage = ({ onEnterApp, onLoginClick }) => {
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'yearly'
   const [publicPlans, setPublicPlans] = useState([]);
 
+  //Payment gateway
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [pendingPlan, setPendingPlan] = useState(null);
+  const [payMethod, setPayMethod] = useState('upi'); // 'upi' | 'card' | 'account'
+  const [payUpi, setPayUpi] = useState('');
+  const [payCard, setPayCard] = useState('');
+  const [payCardExpiry, setPayCardExpiry] = useState('');
+  const [payCardCvv, setPayCardCvv] = useState('');
+  const [payAccount, setPayAccount] = useState('');
+  const [payIfsc, setPayIfsc] = useState('');
+  const [payName, setPayName] = useState('');
+  const [paySubmitting, setPaySubmitting] = useState(false);
+  const [showDemoSuccess, setShowDemoSuccess] = useState(false);
+
   const handlePlanClick = async (plan) => {
     if (plan.id === 'plan-enterprise' || plan.ctaLabel === 'Contact Sales Team') {
       setIsEnterpriseModalOpen(true);
@@ -80,11 +94,84 @@ export const LandingPage = ({ onEnterApp, onLoginClick }) => {
       return;
     }
 
-    // User is logged in: select plan immediately
-    const res = await selectPlan(plan.id);
+    // Free / starter → no payment box
+    const price = Number(plan.priceMonthly ?? plan.price ?? 0);
+    if (price === 0) {
+      const res = await selectPlan(plan.id, billingCycle);
+      if (res.success) {
+        if (onEnterApp) onEnterApp();
+        else navigate('/app');
+      }
+      return;
+    }
+
+    // Paid plan → open payment modal (middle step)
+    setPendingPlan(plan);
+    setPayMethod('upi');
+    setPayUpi('');
+    setPayCard('');
+    setPayCardExpiry('');
+    setPayCardCvv('');
+    setPayAccount('');
+    setPayIfsc('');
+    setPayName('');
+    setIsPaymentModalOpen(true);
+  };
+
+  const closePaymentModal = () => {
+    setIsPaymentModalOpen(false);
+    setPendingPlan(null);
+    setPaySubmitting(false);
+  };
+
+  const handleFakePay = async () => {
+    if (!pendingPlan) return;
+
+    if (payMethod === 'upi') {
+      const upi = payUpi.trim();
+      if (upi.length < 5 || !upi.includes('@')) {
+        addToast?.('Enter a UPI ID like name@upi') || alert('Enter a UPI ID like name@upi');
+        return;
+      }
+    }
+
+    if (payMethod === 'card') {
+      if (payCard.length !== 12) {
+        addToast?.('Card number must be exactly 12 digits') || alert('Card: 12 digits');
+        return;
+      }
+      if (payCardExpiry.length !== 4 && payCardExpiry.length !== 5) {
+        addToast?.('Enter expiry as MMYY') || alert('Expiry MMYY');
+        return;
+      }
+      if (payCardCvv.length !== 3) {
+        addToast?.('CVV must be 3 digits') || alert('CVV 3 digits');
+        return;
+      }
+    }
+
+    if (payMethod === 'account') {
+      if (payAccount.length < 9 || payAccount.length > 18) {
+        addToast?.('Account number: 9–18 digits') || alert('Account 9–18 digits');
+        return;
+      }
+      if (payIfsc.length < 4) {
+        addToast?.('Enter IFSC (IFSC1234)') || alert('IFSC required');
+        return;
+      }
+    }
+
+    setPaySubmitting(true);
+    // Fake delay
+    await new Promise((r) => setTimeout(r, 600));
+
+    const res = await selectPlan(pendingPlan.id, billingCycle);
+    setPaySubmitting(false);
+
     if (res.success) {
-      if (onEnterApp) onEnterApp();
-      else navigate('/app');
+      setShowDemoSuccess(true);
+    } else {
+      addToast?.('Could not activate plan') || alert('Could not activate plan');
     }
   };
 
@@ -569,7 +656,7 @@ export const LandingPage = ({ onEnterApp, onLoginClick }) => {
               priceYearly: 2978,
               yearlyDiscountPercent: 17,
               isPopular: false,
-              ctaLabel: 'Free Plan',
+              ctaLabel: 'Starter Plan',
               features: [
                 'Up to 500 Active SKUs',
                 '1 Warehouse Node',
@@ -684,7 +771,7 @@ export const LandingPage = ({ onEnterApp, onLoginClick }) => {
                         : 'bg-theme-bg border border-theme hover:bg-theme-surface-hover text-theme-primary'
                     }`}
                   >
-                    {plan.id === 'plan-starter' ? 'Free Plan' : (plan.ctaLabel || 'Get Started Now')}
+                    {plan.id === 'plan-starter' ? 'Starter Plan' : (plan.ctaLabel || 'Get Started Now')}
                   </button>
                 )}
               </div>
@@ -1047,6 +1134,211 @@ export const LandingPage = ({ onEnterApp, onLoginClick }) => {
         isOpen={isEnterpriseModalOpen}
         onClose={() => setIsEnterpriseModalOpen(false)}
       />
+
+      {/* Payment model */}
+      {isPaymentModalOpen && pendingPlan && (
+        <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-theme-surface border border-theme rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-theme-primary">Complete payment</h3>
+                <p className="text-xs text-theme-muted mt-1">
+                  {pendingPlan.name} plan · demo checkout (numbers need not be real)
+                </p>
+              </div>
+              <button type="button" onClick={closePaymentModal} className="text-theme-muted hover:text-theme-primary">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Method tabs */}
+            <div className="flex gap-2 text-xs font-bold">
+              {[
+                { id: 'upi', label: 'UPI' },
+                { id: 'card', label: 'Card' },
+                { id: 'account', label: 'Bank A/C' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPayMethod(m.id)}
+                  className={`flex-1 py-2 rounded-xl border transition ${
+                    payMethod === m.id
+                      ? 'bg-[#76B900] text-black border-[#76B900]'
+                      : 'border-theme text-theme-muted hover:text-theme-primary'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* UPI */}
+            {payMethod === 'upi' && (
+              <div>
+                <label className="block text-xs font-semibold text-theme-muted mb-1">UPI ID</label>
+                <input
+                  value={payUpi}
+                  onChange={(e) => setPayUpi(e.target.value.slice(0, 50))}
+                  placeholder="name@upi"
+                  className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm text-theme-primary"
+                />
+              </div>
+            )}
+
+            {/* Card — 12 digit fake */}
+            {payMethod === 'card' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-theme-muted mb-1">Card number (12 digits)</label>
+                  <input
+                    inputMode="numeric"
+                    value={payCard}
+                    onChange={(e) => setPayCard(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder="123456789012"
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm font-mono text-theme-primary"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-theme-muted mb-1">Expiry (MMYY)</label>
+                    <input
+                      inputMode="numeric"
+                      value={payCardExpiry}
+                      onChange={(e) => setPayCardExpiry(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="1228"
+                      className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm font-mono text-theme-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-theme-muted mb-1">CVV</label>
+                    <input
+                      inputMode="numeric"
+                      value={payCardCvv}
+                      onChange={(e) => setPayCardCvv(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                      placeholder="123"
+                      className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm font-mono text-theme-primary"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-theme-muted mb-1">Name on card</label>
+                  <input
+                    value={payName}
+                    onChange={(e) => setPayName(e.target.value.slice(0, 40))}
+                    placeholder="Demo User"
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm text-theme-primary"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Bank account */}
+            {payMethod === 'account' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-theme-muted mb-1">Account number (9–18 digits)</label>
+                  <input
+                    inputMode="numeric"
+                    value={payAccount}
+                    onChange={(e) => setPayAccount(e.target.value.replace(/\D/g, '').slice(0, 18))}
+                    placeholder="502000123456"
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm font-mono text-theme-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-theme-muted mb-1">IFSC</label>
+                  <input
+                    value={payIfsc}
+                    onChange={(e) => setPayIfsc(e.target.value.toUpperCase().slice(0, 11))}
+                    placeholder="HDFC0001234"
+                    className="w-full bg-theme-bg border border-theme rounded-xl p-2.5 text-sm font-mono text-theme-primary"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2 border-t border-theme">
+              <button
+                type="button"
+                onClick={closePaymentModal}
+                className="flex-1 py-2.5 rounded-xl border border-theme text-theme-muted font-bold text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={paySubmitting}
+                onClick={handleFakePay}
+                className="flex-1 py-2.5 rounded-xl bg-[#76B900] text-black font-bold text-sm disabled:opacity-50"
+              >
+                {paySubmitting ? 'Processing…' : 'Pay & Activate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDemoSuccess && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-theme bg-theme-bg p-6 shadow-2xl">
+
+            <div className="flex flex-col items-center text-center">
+
+              <div className="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mb-4">
+                <svg
+                  className="w-9 h-9 text-emerald-500"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2.5"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              </div>
+
+              <h2 className="text-xl font-bold text-theme-primary">
+                Payment Successful!
+              </h2>
+
+              <p className="text-sm text-theme-secondary mt-2">
+                Your subscription for
+                <span className="font-bold text-theme-primary">
+                  {' '}{companyProfile?.businessName || 'your company'}
+                </span>
+                {' '}has been activated successfully.
+              </p>
+
+              <div className="w-full mt-5 p-3 rounded-xl border border-theme bg-theme-surface">
+                <p className="text-xs font-bold text-emerald-500 uppercase tracking-wider">
+                  Inflix Payment
+                </p>
+                <p className="text-xs text-theme-muted mt-1">
+                  Your subscription is now active. You can start enjoying your plan's features and services.
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setShowDemoSuccess(false);
+                  closePaymentModal();
+
+                  if (onEnterApp) onEnterApp();
+                  else navigate('/app');
+                }}
+                className="w-full mt-6 py-3 rounded-xl bg-[#76B900] hover:bg-[#68A500] text-white font-bold transition-colors"
+              >
+                Continue to Dashboard
+              </button>
+
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
