@@ -1145,10 +1145,32 @@ export const InventoryProvider = ({ children }) => {
   };
 
   const generateInvoiceFromOrder = async (orderId, orderType, dueInDays = 14) => {
-    const existing = invoices.find(i => i.relatedOrderId === orderId && i.type === orderType);
+    const existing = invoices.find(
+      (i) => i.relatedOrderId === orderId && i.type === orderType
+    );
     if (existing) {
-      addToast(`${orderType === 'Purchase' ? 'Bill' : 'Invoice'} ${existing.invoiceNumber} already exists for this order`, 'info');
+      addToast(
+        `${orderType === 'Purchase' ? 'Bill' : 'Invoice'} ${existing.invoiceNumber} already exists for this order`,
+        'info'
+      );
       return existing;
+    }
+
+    // Prefer SO → Proforma → Convert path for Sales
+    if (orderType === 'Sales') {
+      const openProforma = proformaInvoices.find(
+        (p) =>
+          p.relatedOrderId === orderId &&
+          p.status !== 'Converted' &&
+          p.status !== 'Cancelled'
+      );
+      if (openProforma) {
+        addToast(
+          'A proforma already exists for this order. Convert it to a tax invoice instead of creating another invoice.',
+          'error'
+        );
+        return null;
+      }
     }
 
     const nextSeq = invoices.filter(i => i.type === orderType).length + 1;
@@ -1415,6 +1437,30 @@ export const InventoryProvider = ({ children }) => {
   };
 
   const generateProformaFromOrder = async (orderId, orderType = 'Sales', validForDays = 15) => {
+
+    // Only one active proforma per order
+    const existingProforma = proformaInvoices.find(
+      (p) =>
+        p.relatedOrderId === orderId &&
+        (p.type || 'Sales') === orderType &&
+        p.status !== 'Cancelled'
+    );
+
+    if (existingProforma) {
+      if (existingProforma.status === 'Converted') {
+        addToast(
+          `Proforma ${existingProforma.proformaNumber || existingProforma.invoiceNumber} was already converted. Use the tax invoice instead.`,
+          'info'
+        );
+      } else {
+        addToast(
+          `Proforma ${existingProforma.proformaNumber || existingProforma.invoiceNumber} already exists for this order.`,
+          'info'
+        );
+      }
+      return existingProforma;
+    }
+
     const nextSeq = proformaInvoices.length + 1;
     const now = new Date();
     const year = now.getFullYear();
@@ -1675,12 +1721,67 @@ export const InventoryProvider = ({ children }) => {
     return newProforma;
   };
 
-  const convertProformaToInvoice = async (proformaId, dueInDays = 14) => {
-    const proforma = proformaInvoices.find(p => p.id === proformaId);
-    if (!proforma) throw new Error('Proforma invoice not found');
+   const convertProformaToInvoice = async (proformaId, dueInDays = 14) => {
+    const proforma = proformaInvoices.find((p) => p.id === proformaId);
+    if (!proforma) {
+      addToast('Proforma invoice not found', 'error');
+      throw new Error('Proforma invoice not found');
+    }
+
+    if (proforma.status === 'Converted') {
+      addToast('This proforma was already converted', 'error');
+      return null;
+    }
+
+    const existingInv = invoices.find(
+      (i) =>
+        i.type === (proforma.type || 'Sales') &&
+        (i.relatedOrderId === proforma.relatedOrderId || i.proformaId === proforma.id)
+    );
+    if (existingInv) {
+      addToast(
+        `Tax invoice ${existingInv.invoiceNumber} already exists. Cannot convert again.`,
+        'error'
+      );
+      return null;
+    }
 
     const orderType = proforma.type || 'Sales';
-    const nextSeq = invoices.filter(i => i.type === orderType).length + 1;
+
+    // --- Stock out ONCE (Sales only) ---
+    if (orderType === 'Sales' && Array.isArray(proforma.items)) {
+      const qtyByProduct = {};
+      for (const it of proforma.items) {
+        if (!it.productId) continue;
+        qtyByProduct[it.productId] =
+          (qtyByProduct[it.productId] || 0) + (Number(it.quantity) || 0);
+      }
+
+      for (const [productId, qty] of Object.entries(qtyByProduct)) {
+        const product = products.find((p) => p.id === productId);
+        if (!product) {
+          addToast('Cannot convert: a product on this proforma is missing', 'error');
+          return null;
+        }
+        if ((Number(product.currentStock) || 0) < qty) {
+          addToast(
+            `Insufficient stock for ${product.name}: need ${qty}, have ${product.currentStock}`,
+            'error'
+          );
+          return null;
+        }
+      }
+
+      setProducts((prev) =>
+        prev.map((p) => {
+          const q = qtyByProduct[p.id];
+          if (!q) return p;
+          return { ...p, currentStock: (Number(p.currentStock) || 0) - q };
+        })
+      );
+    }
+
+    const nextSeq = invoices.filter((i) => i.type === orderType).length + 1;
     const now = new Date();
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
@@ -1691,15 +1792,31 @@ export const InventoryProvider = ({ children }) => {
     const invoiceNumber = `${prefix}/${fyStr}/${String(nextSeq).padStart(4, '0')}`;
 
     const issueDateStr = new Date().toISOString().split('T')[0];
-    const dueDateStr = new Date(Date.now() + dueInDays * 86400000).toISOString().split('T')[0];
+    const dueDateStr = new Date(Date.now() + dueInDays * 86400000)
+      .toISOString()
+      .split('T')[0];
 
-    const sourceOrder = orderType === 'Sales'
-      ? salesOrders.find(o => o.id === proforma.relatedOrderId)
-      : purchaseOrders.find(o => o.id === proforma.relatedOrderId);
+    const sourceOrder =
+      orderType === 'Sales'
+        ? salesOrders.find((o) => o.id === proforma.relatedOrderId)
+        : purchaseOrders.find((o) => o.id === proforma.relatedOrderId);
 
-    const otherPartyDetails = proforma.otherPartyDetails
-      ? { ...proforma.otherPartyDetails }
-      : { ...(orderType === 'Sales' ? proforma.buyerDetails : proforma.supplierDetails) };
+    const otherPartyDetails = {
+      ...(proforma.otherPartyDetails
+        ? { ...proforma.otherPartyDetails }
+        : {
+            ...(orderType === 'Sales'
+              ? proforma.buyerDetails || {}
+              : proforma.supplierDetails || {}),
+          }),
+    };
+
+    if (!otherPartyDetails.name) {
+      otherPartyDetails.name =
+        sourceOrder?.customerName ||
+        sourceOrder?.supplierName ||
+        (orderType === 'Sales' ? 'Customer' : 'Supplier');
+    }
 
     const resolvedGstin = (otherPartyDetails.gstin || sourceOrder?.gstin || '').trim();
     if (resolvedGstin) {
@@ -1711,7 +1828,7 @@ export const InventoryProvider = ({ children }) => {
     }
 
     const ourDetails = proforma.ourDetails || {
-      name: companyProfile.businessName,
+      name: companyProfile.businessName || 'Company',
       address: companyProfile.address,
       phone: companyProfile.phone,
       email: companyProfile.email,
@@ -1720,8 +1837,18 @@ export const InventoryProvider = ({ children }) => {
       state: companyProfile.state,
     };
 
-    const supplierDetails = orderType === 'Sales' ? { ...(proforma.supplierDetails || ourDetails) } : { ...otherPartyDetails };
-    const buyerDetails = orderType === 'Sales' ? { ...otherPartyDetails } : { ...(proforma.buyerDetails || ourDetails) };
+    const supplierDetails =
+      orderType === 'Sales'
+        ? { ...(proforma.supplierDetails || ourDetails) }
+        : { ...otherPartyDetails };
+    const buyerDetails =
+      orderType === 'Sales'
+        ? { ...otherPartyDetails }
+        : { ...(proforma.buyerDetails || ourDetails) };
+
+    // Guarantee name for invoice UI
+    if (!buyerDetails.name) buyerDetails.name = otherPartyDetails.name || 'Customer';
+    if (!supplierDetails.name) supplierDetails.name = ourDetails.name || 'Supplier';
 
     const newInvoice = {
       id: `inv-${Date.now()}`,
@@ -1732,13 +1859,13 @@ export const InventoryProvider = ({ children }) => {
       taxRegime: proforma.taxRegime,
       currencySymbol: proforma.currencySymbol || companyProfile.currencySymbol || '₹',
       currencyCode: proforma.currencyCode || companyProfile.currencyCode || 'INR',
-      ourDetails: proforma.ourDetails ? { ...proforma.ourDetails } : undefined,
+      ourDetails: proforma.ourDetails ? { ...proforma.ourDetails } : ourDetails,
       otherPartyDetails,
       supplierDetails,
       buyerDetails,
       placeOfSupply: proforma.placeOfSupply,
       isInterState: proforma.isInterState,
-      items: proforma.items.map(it => ({ ...it })),
+      items: (proforma.items || []).map((it) => ({ ...it })),
       totalTaxableValue: proforma.totalTaxableValue,
       totalCgst: proforma.totalCgst,
       totalSgst: proforma.totalSgst,
@@ -1750,17 +1877,30 @@ export const InventoryProvider = ({ children }) => {
       amountPaid: 0,
       issueDate: issueDateStr,
       dueDate: dueDateStr,
-      termsOfDelivery: proforma.termsOfDelivery || companyProfile.defaultTermsOfDelivery || 'Door Delivery',
-      paymentTerms: proforma.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
-      transportationNote: proforma.transportationNote || companyProfile.transportationNote || 'Transportation will be extra, as actual.',
-      declarationText: companyProfile.declarationText || 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
-      thankYouNote: proforma.thankYouNote || companyProfile.thankYouNote || 'Thank you for doing business with us!',
-      authorizedSignatoryLabel: companyProfile.authorizedSignatoryLabel || 'Authorised Signatory',
+      termsOfDelivery:
+        proforma.termsOfDelivery ||
+        companyProfile.defaultTermsOfDelivery ||
+        'Door Delivery',
+      paymentTerms:
+        proforma.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
+      transportationNote:
+        proforma.transportationNote ||
+        companyProfile.transportationNote ||
+        'Transportation will be extra, as actual.',
+      declarationText:
+        companyProfile.declarationText ||
+        'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+      thankYouNote:
+        proforma.thankYouNote ||
+        companyProfile.thankYouNote ||
+        'Thank you for doing business with us!',
+      authorizedSignatoryLabel:
+        companyProfile.authorizedSignatoryLabel || 'Authorised Signatory',
       notes: `Converted from Proforma Invoice ${proforma.proformaNumber || proforma.invoiceNumber}.`,
     };
 
-    setProformaInvoices(prev =>
-      prev.map(p =>
+    setProformaInvoices((prev) =>
+      prev.map((p) =>
         p.id === proformaId
           ? {
               ...p,
@@ -1772,9 +1912,17 @@ export const InventoryProvider = ({ children }) => {
       )
     );
 
-    setInvoices(prev => [newInvoice, ...prev]);
-    addToast(`Converted ${proforma.proformaNumber || proforma.invoiceNumber} to ${orderType === 'Purchase' ? 'Bill' : 'Tax Invoice'} ${invoiceNumber}`, 'success');
-    logActivity('Convert Proforma', `Converted Proforma ${proforma.proformaNumber || proforma.invoiceNumber} to Tax Invoice ${invoiceNumber}`);
+    setInvoices((prev) => [newInvoice, ...prev]);
+    addToast(
+      `Converted ${proforma.proformaNumber || proforma.invoiceNumber} to ${
+        orderType === 'Purchase' ? 'Bill' : 'Tax Invoice'
+      } ${invoiceNumber}`,
+      'success'
+    );
+    logActivity(
+      'Convert Proforma',
+      `Converted Proforma ${proforma.proformaNumber || proforma.invoiceNumber} to ${invoiceNumber}`
+    );
 
     try {
       await fetch('/api/invoices', {
@@ -1793,9 +1941,11 @@ export const InventoryProvider = ({ children }) => {
           convertedAt: new Date().toISOString(),
         }),
       });
+
+      // Optional: persist product stock to API for each changed product
     } catch (err) {
-      console.error('Failed to persist converted invoice to backend:', err);
-      addToast('Warning: converted invoice updates may not have saved to server.', 'error');
+      console.error('Failed to persist converted invoice:', err);
+      addToast('Warning: converted invoice may not have saved to server.', 'error');
     }
 
     return newInvoice;
@@ -2088,107 +2238,112 @@ export const InventoryProvider = ({ children }) => {
     }
   };
 
-  const addSalesOrder = async (orderData) => {
-    const requestedQuantities = {};
-    for (const item of orderData.items) {
-      requestedQuantities[item.productId] = (requestedQuantities[item.productId] || 0) + item.quantity;
-    }
-
-    for (const [productId, reqQty] of Object.entries(requestedQuantities)) {
-      const product = products.find(p => p.id === productId);
-      if (!product || product.currentStock < reqQty) {
-        addToast(`Insufficient stock for ${product ? product.name : 'product'}`, 'error');
-        throw new Error(`Insufficient stock for ${product ? product.name : productId}`);
+    const addSalesOrder = async (orderData) => {
+      const requestedQuantities = {};
+      for (const item of orderData.items || []) {
+        if (!item.productId) continue;
+        requestedQuantities[item.productId] =
+          (requestedQuantities[item.productId] || 0) + (Number(item.quantity) || 0);
       }
-    }
 
-    const newOrderNumber = `SO-2026-${String(salesOrders.length + 1).padStart(3, '0')}`;
-    const subtotal = orderData.items.reduce((sum, item) => sum + item.quantity * (item.unitPrice || item.price || 0), 0);
-    const discountAmount = orderData.discountPercent ? (subtotal * orderData.discountPercent) / 100 : 0;
-    const totalAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+      // Soft warning only — stock leaves when Proforma is converted to Tax Invoice
+      for (const [productId, reqQty] of Object.entries(requestedQuantities)) {
+        const product = products.find((p) => p.id === productId);
+        if (!product) {
+          addToast('One or more products are missing', 'error');
+          throw new Error(`Product not found: ${productId}`);
+        }
+        if ((Number(product.currentStock) || 0) < reqQty) {
+          addToast(
+            `Warning: ${product.name} has only ${product.currentStock} in stock (order asks ${reqQty}). Stock is deducted when the proforma is converted.`,
+            'info'
+          );
+        }
+      }
 
-    const newOrder = {
-      id: `so-${Date.now()}`,
-      orderNumber: newOrderNumber,
-      soNumber: newOrderNumber,
-      customerName: orderData.customerName,
-      customerId: orderData.customerId,
-      gstin: orderData.gstin,
-      customerType: orderData.customerType,
-      items: orderData.items.map(item => ({ ...item, unitPrice: item.unitPrice || item.price || 0, price: item.unitPrice || item.price || 0 })),
-      status: orderData.status || 'Confirmed',
-      priority: orderData.priority || 'Normal',
-      totalAmount,
-      discountPercent: orderData.discountPercent,
-      shippingAddress: orderData.shippingAddress,
-      expectedDeliveryDate: orderData.expectedDeliveryDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-      termsOfDelivery: orderData.termsOfDelivery || companyProfile.defaultTermsOfDelivery || 'Door Delivery',
-      paymentTerms: orderData.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
-      paymentMethod: orderData.paymentMethod || 'Bank Transfer',
-      notes: orderData.notes,
-      createdAt: new Date().toISOString().split('T')[0],
-      orderDate: new Date().toISOString().split('T')[0],
-    };
-
-    const prevSalesOrders = [...salesOrders];
-    const prevCustomers = [...customers];
-    const prevProducts = [...products];
-
-    setSalesOrders(prev => [newOrder, ...prev]);
-
-    if (orderData.customerId) {
-      setCustomers(prev =>
-        prev.map(c =>
-          c.id === orderData.customerId
-            ? { ...c, totalOrders: c.totalOrders + 1, outstandingBalance: c.outstandingBalance + totalAmount }
-            : c
-        )
+      const newOrderNumber = `SO-2026-${String(salesOrders.length + 1).padStart(3, '0')}`;
+      const subtotal = (orderData.items || []).reduce(
+        (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice ?? item.price) || 0),
+        0
       );
-    }
+      const discountAmount = orderData.discountPercent
+        ? (subtotal * Number(orderData.discountPercent)) / 100
+        : 0;
+      const totalAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
 
-    setProducts(prevProducts => {
-      return prevProducts.map(product => {
-        const reqQty = requestedQuantities[product.id];
-        if (!reqQty) return product;
-        return {
-          ...product,
-          currentStock: product.currentStock - reqQty,
-        };
-      });
-    });
+      const newOrder = {
+        id: `so-${Date.now()}`,
+        orderNumber: newOrderNumber,
+        soNumber: newOrderNumber,
+        customerName: orderData.customerName,
+        customerId: orderData.customerId,
+        gstin: orderData.gstin,
+        customerType: orderData.customerType,
+        items: (orderData.items || []).map((item) => ({
+          ...item,
+          unitPrice: item.unitPrice ?? item.price ?? 0,
+          price: item.unitPrice ?? item.price ?? 0,
+        })),
+        status: orderData.status || 'Confirmed',
+        priority: orderData.priority || 'Normal',
+        totalAmount,
+        discountPercent: orderData.discountPercent,
+        shippingAddress: orderData.shippingAddress,
+        expectedDeliveryDate:
+          orderData.expectedDeliveryDate ||
+          new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        termsOfDelivery:
+          orderData.termsOfDelivery ||
+          companyProfile.defaultTermsOfDelivery ||
+          'Door Delivery',
+        paymentTerms:
+          orderData.paymentTerms || companyProfile.defaultPaymentTerms || 'Net 30 Days',
+        paymentMethod: orderData.paymentMethod || 'Bank Transfer',
+        notes: orderData.notes,
+        tradePartnerCompanyId: orderData.tradePartnerCompanyId,
+        createdAt: new Date().toISOString().split('T')[0],
+        orderDate: new Date().toISOString().split('T')[0],
+      };
 
-    const txsToCreate = [];
-    for (const [productId, qty] of Object.entries(requestedQuantities)) {
-      const product = products.find(p => p.id === productId);
-      txsToCreate.push({
-        productId,
-        type: 'Sale',
-        quantity: qty,
-        sourceWarehouseId: product?.warehouseId,
-        notes: `Sales Order ${newOrderNumber} for ${orderData.customerName}`,
-        referenceNumber: newOrderNumber,
-      });
-    }
+      const prevSalesOrders = [...salesOrders];
+      const prevCustomers = [...customers];
 
-    txsToCreate.forEach(tx => addTransaction(tx));
-    addToast(`Sales Order "${newOrderNumber}" created`, 'success');
-    logActivity('Create Sales Order', `Created Sales Order ${newOrderNumber} for ${orderData.customerName}`);
+      setSalesOrders((prev) => [newOrder, ...prev]);
 
-    try {
-      const res = await fetch('/api/sales-orders', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(newOrder),
-      });
-      if (!res.ok) throw new Error(`Server responded ${res.status}`);
-    } catch (err) {
-      console.error('Failed to persist sales order to backend:', err);
-      setSalesOrders(prevSalesOrders);
-      setCustomers(prevCustomers);
-      setProducts(prevProducts);
-      addToast('Error: Failed to save sales order on server. Rolled back.', 'error');
-    }
-  };
+      if (orderData.customerId) {
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === orderData.customerId
+              ? {
+                  ...c,
+                  totalOrders: (c.totalOrders || 0) + 1,
+                  outstandingBalance: (Number(c.outstandingBalance) || 0) + totalAmount,
+                }
+              : c
+          )
+        );
+      }
+
+      // NO setProducts / stock decrease here
+
+      addToast(`Sales Order ${newOrderNumber} created`, 'success');
+      logActivity('Create Sales Order', `Created ${newOrderNumber} for ${newOrder.customerName}`);
+
+      try {
+        const res = await fetch('/api/sales-orders', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify(newOrder),
+        });
+        if (!res.ok) throw new Error(`Server responded ${res.status}`);
+      } catch (err) {
+        console.error('Failed to save sales order:', err);
+        // keep optimistic UI; only roll back if you prefer strict mode
+        addToast('Warning: sales order may not have saved to server', 'error');
+      }
+
+      return newOrder;
+    };
 
   const updateSalesOrderStatus = async (orderId, newStatus) => {
     const prevSalesOrders = [...salesOrders];

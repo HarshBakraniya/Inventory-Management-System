@@ -769,7 +769,7 @@ async function seedDatabaseIfEmpty() {
   try {
     // Seed and sync canonical system plans
     for (const p of initialPlans) {
-      await PlanModel.findOneAndUpdate({ id: p.id }, { $set: p }, { upsert: true, returnDocument: 'after' });
+      await PlanModel.findOneAndUpdate({ id: p.id }, { $setOnInsert: p }, { upsert: true, returnDocument: 'after' });
     }
     await PlanModel.deleteOne({ id: 'plan-growth' });
     await CompanyModel.updateMany({ planId: 'plan-growth' }, { $set: { planId: 'plan-business' } });

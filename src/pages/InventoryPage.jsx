@@ -505,12 +505,14 @@ export const InventoryPage = () => {
                           >
                             Transfer
                           </button>
+                          {product.isActive !== false &&
                           <button
                             onClick={() => handleOpenProductModal(product)}
                             className="text-[11px] font-bold px-2 py-1 text-theme-muted hover:text-theme-primary cursor-pointer"
                           >
                             Edit
                           </button>
+                          }
                           {product.isActive !== false ? (
                             <button
                               onClick={() => deleteProduct(product.id)}

@@ -514,12 +514,14 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                           )}
                         </td>
                         <td className="py-3 px-4 text-right space-x-2">
+                          {sup.isActive !== false &&
                           <button
                             onClick={() => openEditSupplier(sup)}
                             className="px-2.5 py-1 text-[11px] font-bold text-theme-primary hover:text-[#76B900] bg-theme-bg rounded-lg border border-theme hover:border-[#76B900] inline-flex items-center gap-1 cursor-pointer transition"
                           >
                             <Edit className="w-3 h-3" /> Edit
                           </button>
+                          }
                           {sup.isActive !== false ? (
                             <button
                               onClick={() => deleteSupplier(sup.id)}
@@ -641,12 +643,14 @@ export const SuppliersPage = ({ initialTab = 'suppliers' }) => {
                           )}
                         </td>
                         <td className="py-3 px-4 text-right space-x-2">
+                          {cust.isActive !== false &&
                           <button
                             onClick={() => openEditCustomer(cust)}
                             className="px-2.5 py-1 text-[11px] font-bold text-theme-primary hover:text-[#76B900] bg-theme-bg rounded-lg border border-theme hover:border-[#76B900] inline-flex items-center gap-1 cursor-pointer transition"
                           >
                             <Edit className="w-3 h-3" /> Edit
                           </button>
+                          }
                           {cust.isActive !== false ? (
                             <button
                               onClick={() => deleteCustomer(cust.id)}

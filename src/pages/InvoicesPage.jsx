@@ -159,6 +159,8 @@ export const InvoicesPage = () => {
     addToast('Invoice is already paid', 'error');
     return;
     }
+    setSelectedInvoiceForView(null);
+    setSelectedProformaForView?.(null);
     const balance = Math.max(
       0,
       (Number(inv.totalAmount) || 0) - (Number(inv.amountPaid) || 0)
@@ -196,11 +198,17 @@ export const InvoicesPage = () => {
     setSelectedInvoiceForPayment(null);
   };
 
-  const handleConvertProforma = (proformaId) => {
-    const inv = convertProformaToTaxInvoice(proformaId);
-    if (inv) {
-      setSelectedInvoiceForView(inv);
-      setActiveTab('sales');
+  const handleConvertProforma = async (proformaId) => {
+    try {
+      const inv = await convertProformaToTaxInvoice(proformaId);
+      if (inv && inv.id) {
+        setSelectedInvoiceForView(inv);
+        setActiveTab('sales');
+        setSelectedProformaForView(null); // if you have this
+      }
+    } catch (err) {
+      console.error(err);
+      addToast(err.message || 'Failed to convert proforma', 'error');
     }
   };
 
