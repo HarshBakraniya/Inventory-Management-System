@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --color-bg: #0b0f0d;
+  --color-surface: #131a15;
+  --color-surface-card: #18221b;
+  --color-surface-hover: #1f2c23;
+  --color-accent: #76B900;
+  --color-accent-hover: #8ad100;
+  --color-accent-glow: rgba(118, 185, 0, 0.2);
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-accent: rgba(118, 185, 0, 0.3);
+  --color-text-primary: #f0f4f1;
+  --color-text-muted: #8ca090;
+  --glass-bg: rgba(19, 26, 21, 0.75);
+}
+
+[data-theme="light"] {
+  --color-bg: #f4f7f4;
+  --color-surface: #ffffff;
+  --color-surface-card: #ffffff;
+  --color-surface-hover: #e8efe8;
+  --color-accent: #5e9400;
+  --color-accent-hover: #4d7a00;
+  --color-accent-glow: rgba(94, 148, 0, 0.15);
+  --color-border: rgba(0, 0, 0, 0.12);
+  --color-border-accent: rgba(94, 148, 0, 0.35);
+  --color-text-primary: #121c15;
+  --color-text-muted: #556658;
+  --glass-bg: rgba(255, 255, 255, 0.85);
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Custom theme utility classes */
+.bg-theme-bg {
+  background-color: var(--color-bg);
+}
+
+.bg-theme-surface {
+  background-color: var(--color-surface);
+}
+
+.bg-theme-card {
+  background-color: var(--color-surface-card);
+}
+
+.bg-theme-accent {
+  background-color: var(--color-accent);
+}
+
+.text-theme-primary {
+  color: var(--color-text-primary);
+}
+
+.text-theme-muted {
+  color: var(--color-text-muted);
+}
+
+.text-theme-accent {
+  color: var(--color-accent);
+}
+
+.border-theme {
+  border-color: var(--color-border);
+}
+
+.border-theme-accent {
+  border-color: var(--color-border-accent);
+}
+
+/* Glassmorphism & Glow */
+.glass-panel {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--color-border);
+}
+
+.accent-glow {
+  box-shadow: 0 0 25px var(--color-accent-glow);
+}
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .invoice-modal-overlay {
+    position: static !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .invoice-modal-card {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* Date picker calendar icon theme styling */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.75;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+  filter: invert(46%) sepia(97%) saturate(1017%) hue-rotate(48deg) brightness(97%) contrast(101%);
+}
+
+input[type="date"]:hover::-webkit-calendar-picker-indicator,
+input[type="date"]:focus::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  filter: invert(46%) sepia(97%) saturate(1017%) hue-rotate(48deg) brightness(115%) contrast(105%);
+}
+
